@@ -1,0 +1,173 @@
+"use client";
+
+import { OrbitControls } from "@react-three/drei";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { memo, type RefObject, useRef, useState } from "react";
+import { type Mesh, Vector3 } from "three";
+import { BALL_RADIUS } from "@/sim/constants";
+import type { MatchEvent, MatchState, TeamId } from "@/sim/types";
+import Pitch from "./Pitch";
+import PlayerModel from "./PlayerModel";
+import Stadium from "./Stadium";
+import { SimView } from "./simView";
+
+export type CameraMode = "tv" | "atas" | "bebas";
+
+export interface Controls {
+  paused: boolean;
+  speed: number;
+  camera: CameraMode;
+}
+
+/** Ringkasan pertandingan untuk HUD (diperbarui beberapa kali per detik, bukan tiap frame). */
+export interface HudData {
+  t: number;
+  phase: MatchState["phase"];
+  score: Record<TeamId, number>;
+  stats: MatchState["stats"];
+  feed: MatchEvent[];
+}
+
+function snapshot(s: MatchState): HudData {
+  return {
+    t: s.t,
+    phase: s.phase,
+    score: { home: s.stats.home.goals, away: s.stats.away.goals },
+    stats: { home: { ...s.stats.home }, away: { ...s.stats.away } },
+    feed: s.events.filter((e) => e.type !== "pass").slice(-6),
+  };
+}
+
+// ---------------------------------------------------------------------------
+
+function SimRunner({
+  viewRef,
+  controlsRef,
+  hypeRef,
+  onHud,
+}: {
+  viewRef: RefObject<SimView>;
+  controlsRef: RefObject<Controls>;
+  hypeRef: RefObject<number>;
+  onHud: (d: HudData) => void;
+}) {
+  const timer = useRef(0);
+  useFrame((_, dt) => {
+    const c = controlsRef.current;
+    const fresh = viewRef.current.advance(dt, c.paused ? 0 : c.speed);
+    if (fresh.some((e) => e.type === "goal")) hypeRef.current = 1;
+    timer.current += dt;
+    if (timer.current > 0.2 || fresh.some((e) => e.type !== "pass")) {
+      timer.current = 0;
+      onHud(snapshot(viewRef.current.state));
+    }
+  });
+  return null;
+}
+
+function Ball3D({ viewRef }: { viewRef: RefObject<SimView> }) {
+  const mesh = useRef<Mesh>(null);
+  useFrame((_, dt) => {
+    const m = mesh.current;
+    if (!m) return;
+    const view = viewRef.current;
+    const p = view.ballPos();
+    const h = view.ballHeight();
+    // Tinggi semu untuk umpan lambung/tembakan (parabola sederhana).
+    m.position.set(p.x, BALL_RADIUS + h * h * 1.6, p.y);
+    // Bola menggelinding: berputar sesuai arah & kecepatan.
+    const vel = view.ballVel();
+    m.rotation.z -= (vel.x * dt) / BALL_RADIUS;
+    m.rotation.x += (vel.y * dt) / BALL_RADIUS;
+  });
+  return (
+    // Sedikit dibesarkan secara visual agar mudah terlihat dari kamera TV.
+    <mesh ref={mesh} castShadow scale={1.35}>
+      <icosahedronGeometry args={[BALL_RADIUS, 1]} />
+      <meshStandardMaterial color="#ffffff" flatShading roughness={0.5} emissive="#ffffff" emissiveIntensity={0.15} />
+    </mesh>
+  );
+}
+
+function CameraController({ viewRef, controlsRef }: { viewRef: RefObject<SimView>; controlsRef: RefObject<Controls> }) {
+  const { camera } = useThree();
+  const cam = useRef({ look: new Vector3(), pos: new Vector3(0, 18, 30) });
+  useFrame((_, dt) => {
+    const mode = controlsRef.current.camera;
+    if (mode === "bebas") return; // dikendalikan OrbitControls
+    const ball = viewRef.current.ballPos();
+    const c = cam.current;
+    const k = Math.min(1, dt * 2.5);
+    if (mode === "tv") {
+      // Kamera siaran TV: dari tribun utama, mengikuti bola menyamping.
+      c.pos.lerp(new Vector3(ball.x * 0.75, 12.5, 25), k);
+      c.look.lerp(new Vector3(ball.x * 0.9, 0, ball.y * 0.4), k);
+    } else {
+      // Kamera atas: seperti papan taktik.
+      c.pos.lerp(new Vector3(0, 46, 6), k);
+      c.look.lerp(new Vector3(0, 0, 0), k);
+    }
+    camera.position.copy(c.pos);
+    camera.lookAt(c.look);
+  });
+  return null;
+}
+
+function FreeCamera({ controlsRef }: { controlsRef: RefObject<Controls> }) {
+  const [enabled, setEnabled] = useState(false);
+  useFrame(() => {
+    const want = controlsRef.current.camera === "bebas";
+    if (want !== enabled) setEnabled(want);
+  });
+  return enabled ? <OrbitControls target={[0, 0, 0]} maxPolarAngle={Math.PI / 2.15} minDistance={8} maxDistance={70} /> : null;
+}
+
+// ---------------------------------------------------------------------------
+
+interface Props {
+  seed: number;
+  controlsRef: RefObject<Controls>;
+  onHud: (d: HudData) => void;
+}
+
+function MatchScene({ seed, controlsRef, onHud }: Props) {
+  const [view] = useState(() => new SimView(seed));
+  const viewRef = useRef(view);
+  const hypeRef = useRef(0);
+
+  return (
+    <Canvas shadows="percentage" dpr={[1, 2]} camera={{ fov: 42, near: 0.5, far: 300, position: [0, 18, 30] }}>
+      <color attach="background" args={["#0b1222"]} />
+      <fog attach="fog" args={["#0b1222", 60, 140]} />
+      <hemisphereLight args={["#bcd3ff", "#1b2a1e", 0.9]} />
+      <ambientLight intensity={0.25} />
+      <directionalLight
+        position={[12, 32, 18]}
+        intensity={2.6}
+        color="#fff6e0"
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-34}
+        shadow-camera-right={34}
+        shadow-camera-top={26}
+        shadow-camera-bottom={-26}
+        shadow-camera-far={90}
+        shadow-bias={-0.0004}
+      />
+      <directionalLight position={[-14, 20, -16]} intensity={0.9} color="#cfe0ff" />
+
+      <Pitch />
+      <Stadium hypeRef={hypeRef} />
+      {view.state.players.map((p, i) => (
+        <PlayerModel key={p.id} player={p} index={i} viewRef={viewRef} />
+      ))}
+      <Ball3D viewRef={viewRef} />
+
+      <SimRunner viewRef={viewRef} controlsRef={controlsRef} hypeRef={hypeRef} onHud={onHud} />
+      <CameraController viewRef={viewRef} controlsRef={controlsRef} />
+      <FreeCamera controlsRef={controlsRef} />
+    </Canvas>
+  );
+}
+
+export default memo(MatchScene);

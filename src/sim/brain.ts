@@ -1,0 +1,234 @@
+// "Otak" pemain berbasis aturan (AI klasik game).
+// Di Fase 4, otak ini akan diadu dengan otak hasil reinforcement learning.
+
+import {
+  BOX_DEPTH,
+  DRIBBLE_SPEED,
+  FIELD_LENGTH,
+  GK_MAX_SPEED,
+  GOAL_HALF,
+  HALF_LENGTH,
+  HALF_WIDTH,
+  PASS_SPEED_MAX,
+  PASS_SPEED_MIN,
+  PLAYER_MAX_SPEED,
+  SHOT_SPEED,
+} from "./constants";
+import { random, randRange } from "./rng";
+import type { MatchState, Player, TeamId, Vec } from "./types";
+import { add, clamp, dist, distToSegment, fromAngle, norm, scale, sub, v } from "./vec";
+
+// ---------------------------------------------------------------------------
+// Koordinat ternormalisasi per tim: x 0 = gawang sendiri, 1 = gawang lawan; y -1..1.
+// Dengan ini, satu set aturan berlaku untuk kedua tim.
+// ---------------------------------------------------------------------------
+
+export const attackDir = (team: TeamId) => (team === "home" ? 1 : -1);
+
+export function toWorld(team: TeamId, n: Vec): Vec {
+  const d = attackDir(team);
+  return v(d * (-HALF_LENGTH + n.x * FIELD_LENGTH), d * n.y * HALF_WIDTH);
+}
+
+export function toNorm(team: TeamId, p: Vec): Vec {
+  const d = attackDir(team);
+  return v((d * p.x + HALF_LENGTH) / FIELD_LENGTH, (d * p.y) / HALF_WIDTH);
+}
+
+export const opponentGoal = (team: TeamId): Vec => v(attackDir(team) * HALF_LENGTH, 0);
+export const ownGoal = (team: TeamId): Vec => v(-attackDir(team) * HALF_LENGTH, 0);
+
+export interface MoveIntent {
+  target: Vec;
+  speed: number;
+}
+
+export type KickIntent =
+  | { kind: "shot"; dir: Vec; speed: number }
+  | { kind: "pass"; dir: Vec; speed: number; receiver: string };
+
+const teammates = (s: MatchState, p: Player) => s.players.filter((o) => o.team === p.team && o.id !== p.id);
+const opponents = (s: MatchState, p: Player) => s.players.filter((o) => o.team !== p.team);
+
+/** Posisi bola sebentar lagi (untuk mengejar bola dengan cerdas, bukan ke posisinya sekarang). */
+function predictBall(s: MatchState, seconds: number): Vec {
+  return add(s.ball.pos, scale(s.ball.vel, seconds));
+}
+
+// ---------------------------------------------------------------------------
+// Tanpa bola: ke mana bergerak?
+// ---------------------------------------------------------------------------
+
+/** Posisi formasi yang bergeser mengikuti bola dan dipengaruhi taktik. */
+export function formationSpot(s: MatchState, p: Player, attacking: boolean): Vec {
+  const t = s.tactics[p.team];
+  const ball = toNorm(p.team, s.ball.pos);
+
+  // Seluruh tim bergeser maju/mundur mengikuti bola.
+  let x = p.base.x + (ball.x - 0.5) * 0.55;
+  // Garis pertahanan tinggi = semua pemain lebih maju.
+  x += (t.defensiveLine - 0.5) * (p.role === "FWD" ? 0.12 : 0.28);
+  if (attacking) x += p.role === "DEF" ? 0.06 : 0.12;
+
+  // Lebar formasi + sedikit condong ke sisi bola.
+  const widthScale = 0.55 + t.width * 0.9;
+  const y = p.base.y * widthScale + ball.y * 0.3;
+
+  return toWorld(p.team, v(clamp(x, 0.08, 0.93), clamp(y, -0.9, 0.9)));
+}
+
+/** Urutan pemain lapangan (bukan kiper) tim ini dari yang paling dekat ke bola. */
+function chaseOrder(s: MatchState, team: TeamId): Player[] {
+  const target = predictBall(s, 0.35);
+  return s.players
+    .filter((o) => o.team === team && o.role !== "GK" && o.cooldown <= 0)
+    .sort((a, b) => dist(a.pos, target) - dist(b.pos, target));
+}
+
+function keeperIntent(s: MatchState, p: Player): MoveIntent {
+  const goal = ownGoal(p.team);
+  const ballN = toNorm(p.team, s.ball.pos);
+  const ballFree = s.ball.owner === null;
+  const nearGoal = ballN.x < BOX_DEPTH / FIELD_LENGTH + 0.02 && Math.abs(s.ball.pos.y) < 6.5;
+
+  // Bola bebas di area kiper: sambar.
+  if (ballFree && nearGoal) {
+    return { target: predictBall(s, 0.15), speed: GK_MAX_SPEED };
+  }
+  // Selain itu: berdiri di garis antara bola dan tengah gawang.
+  const toBall = norm(sub(s.ball.pos, goal));
+  const spot = add(goal, scale(toBall, 1.3));
+  spot.y = clamp(spot.y, -GOAL_HALF - 0.3, GOAL_HALF + 0.3);
+  return { target: spot, speed: GK_MAX_SPEED };
+}
+
+export function offBallIntent(s: MatchState, p: Player): MoveIntent {
+  if (p.role === "GK") return keeperIntent(s, p);
+
+  const owner = s.ball.owner ? s.players.find((o) => o.id === s.ball.owner) : undefined;
+  const weHaveBall = owner?.team === p.team;
+  const t = s.tactics[p.team];
+
+  if (!weHaveBall) {
+    const order = chaseOrder(s, p.team);
+    const ballN = toNorm(p.team, s.ball.pos);
+    const isFirst = order[0]?.id === p.id;
+    // Pemain kedua ikut menekan jika pressing tinggi dan bola di wilayah lawan,
+    // atau jika bola sudah masuk sepertiga pertahanan sendiri.
+    const pressHigh = t.pressing > 0.55 && ballN.x > 0.5;
+    const danger = ballN.x < 0.33;
+    const isSecond = order[1]?.id === p.id && (pressHigh || danger);
+    if (isFirst || isSecond) {
+      const urgency = 0.75 + t.pressing * 0.25;
+      return { target: predictBall(s, 0.3), speed: PLAYER_MAX_SPEED * urgency };
+    }
+  }
+
+  return { target: formationSpot(s, p, weHaveBall), speed: PLAYER_MAX_SPEED * 0.8 };
+}
+
+// ---------------------------------------------------------------------------
+// Dengan bola: menggiring, mengoper, atau menembak?
+// ---------------------------------------------------------------------------
+
+/** Arah menggiring: ke gawang lawan sambil menghindari lawan terdekat. */
+export function dribbleIntent(s: MatchState, p: Player): MoveIntent {
+  const goal = opponentGoal(p.team);
+  let dir = norm(sub(goal, p.pos));
+  for (const o of opponents(s, p)) {
+    const d = dist(o.pos, p.pos);
+    if (d < 3.5) {
+      const away = norm(sub(p.pos, o.pos));
+      dir = add(dir, scale(away, (3.5 - d) / 3.5 * 1.4));
+    }
+  }
+  // Jangan menggiring ke pagar.
+  if (Math.abs(p.pos.y) > HALF_WIDTH - 2.5) dir.y -= Math.sign(p.pos.y) * 0.8;
+  return { target: add(p.pos, scale(norm(dir), 3)), speed: DRIBBLE_SPEED };
+}
+
+function pressure(s: MatchState, p: Player): number {
+  return Math.min(...opponents(s, p).map((o) => dist(o.pos, p.pos)));
+}
+
+function passScore(s: MatchState, p: Player, r: Player): number {
+  const t = s.tactics[p.team];
+  const from = p.pos;
+  const to = add(r.pos, scale(r.vel, 0.4));
+  const d = dist(from, to);
+  if (d < 3 || d > 22) return -Infinity;
+
+  const progress = toNorm(p.team, to).x - toNorm(p.team, from).x;
+  const opps = opponents(s, p);
+  const laneOpen = Math.min(3, ...opps.map((o) => distToSegment(o.pos, from, to))) / 3;
+  const space = Math.min(4, ...opps.map((o) => dist(o.pos, to))) / 4;
+
+  let score = progress * (1 + t.directness * 2) + laneOpen * 0.7 + space * 0.5;
+  if (laneOpen < 0.25) score -= 1; // jalur umpan tertutup lawan
+  if (r.role === "GK") score -= 0.6; // umpan balik ke kiper hanya jika terpaksa
+  if (d > 16) score -= 0.3;
+  return score;
+}
+
+/** Dipanggil beberapa kali per detik untuk pemain yang menguasai bola. */
+export function onBallDecision(s: MatchState, p: Player): KickIntent | null {
+  const t = s.tactics[p.team];
+  const goal = opponentGoal(p.team);
+  const toGoal = dist(p.pos, goal);
+  const press = pressure(s, p);
+
+  // Kiper: selalu langsung mengoper keluar.
+  const keeper = p.role === "GK";
+
+  // 1) Menembak, hanya jika jalur ke gawang cukup terbuka (kiper tidak dihitung).
+  const shootRange = 8 + t.directness * 6;
+  const angleOk = Math.abs(p.pos.y) < 8;
+  if (!keeper && toGoal < shootRange && angleOk) {
+    const blockers = opponents(s, p).filter((o) => o.role !== "GK" && distToSegment(o.pos, p.pos, goal) < 0.9).length;
+    const chance = blockers > 0 ? 0.05 : toGoal < 6 ? 0.85 : 0.25 + t.directness * 0.35;
+    if (random(s) < chance) {
+      const aimY = randRange(s, -GOAL_HALF * 0.8, GOAL_HALF * 0.8);
+      const aim = v(goal.x, aimY);
+      // Makin jauh, makin tidak akurat.
+      const error = (random(s) - 0.5) * (0.06 + toGoal * 0.012);
+      const base = sub(aim, p.pos);
+      const angle = Math.atan2(base.y, base.x) + error;
+      return { kind: "shot", dir: fromAngle(angle), speed: SHOT_SPEED * randRange(s, 0.85, 1.05) };
+    }
+  }
+
+  // 2) Mengoper.
+  let best: { r: Player; score: number } | null = null;
+  for (const r of teammates(s, p)) {
+    const score = passScore(s, p, r);
+    if (!best || score > best.score) best = { r, score };
+  }
+  const underPressure = press < 2.2;
+  const wantsPass =
+    keeper ||
+    (best && best.score > 0.2 && underPressure) ||
+    (best && best.score > 0.75 && random(s) < 0.45 + t.directness * 0.2);
+
+  if (best && best.score > -Infinity && wantsPass) {
+    const lead = add(best.r.pos, scale(best.r.vel, 0.4));
+    const d = dist(p.pos, lead);
+    const speed = clamp(PASS_SPEED_MIN + d * 0.45, PASS_SPEED_MIN, PASS_SPEED_MAX);
+    const error = (random(s) - 0.5) * 0.08;
+    const base = sub(lead, p.pos);
+    return {
+      kind: "pass",
+      dir: fromAngle(Math.atan2(base.y, base.x) + error),
+      speed,
+      receiver: best.r.id,
+    };
+  }
+
+  // Kiper tidak pernah menggiring: buang jauh ke depan jika tidak ada umpan yang bagus.
+  if (keeper) {
+    const spot = toWorld(p.team, v(0.62, randRange(s, -0.6, 0.6)));
+    return { kind: "pass", dir: norm(sub(spot, p.pos)), speed: PASS_SPEED_MAX, receiver: "" };
+  }
+
+  // 3) Menggiring (tidak menendang).
+  return null;
+}
