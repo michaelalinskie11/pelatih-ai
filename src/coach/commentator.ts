@@ -24,23 +24,71 @@ const clean = (text: string, max: number) =>
     .replace(/^["'“”]+|["'“”]+$/g, "")
     .slice(0, max);
 
+/** Komentar cadangan buatan kode (selalu benar), dipakai jika jawaban AI meragukan. */
+export function fallbackGoalLine(g: GoalInfo, pick = Math.random()): string {
+  if (g.ownGoal) {
+    const lines = [
+      `Aduh, aduh! Gol bunuh diri dari pemain ${g.concedingTeam}. Hadiah gratis untuk ${g.scorerTeam}, skor jadi ${g.score}!`,
+      `Salah alamat! Bola masuk ke gawang sendiri, ${g.scorerTeam} kebagian rezeki. Skor ${g.score}.`,
+    ];
+    return lines[Math.floor(pick * lines.length)];
+  }
+  const who = g.scorerName ?? `pemain nomor ${g.scorerNumber}`;
+  const lines = [
+    `GOOOL! ${who} membobol gawang ${g.concedingTeam}! Skor sekarang ${g.score}!`,
+    `Tidak terbendung! ${who} menjebol jala ${g.concedingTeam} di menit ${g.minute}. Skor ${g.score}!`,
+    `${who} lagi panas-panasnya! ${g.scorerTeam} mencetak gol, skor jadi ${g.score}!`,
+  ];
+  return lines[Math.floor(pick * lines.length)];
+}
+
+/**
+ * Cek sederhana komentar AI: harus menyebut nama tim/pemain persis, dan tidak
+ * boleh menulis skor yang berbeda dari skor sebenarnya.
+ */
+export function goalLineOk(g: GoalInfo, text: string): boolean {
+  if (!text || text.length < 12 || text.length > 200) return false;
+  // Menit yang disebut harus sama dengan menit gol.
+  for (const m of text.matchAll(/menit\s*(?:ke-?\s*)?(\d+)/gi)) if (Number(m[1]) !== g.minute) return false;
+  const lower = text.toLowerCase();
+  const mentions = g.ownGoal
+    ? lower.includes(g.scorerTeam.toLowerCase()) || lower.includes(g.concedingTeam.toLowerCase())
+    : g.scorerName
+      ? lower.includes(g.scorerName.toLowerCase()) // nama pencetak gol harus ditulis persis
+      : lower.includes(g.scorerTeam.toLowerCase());
+  if (!mentions) return false;
+  const scores = text.match(/\b\d+\s*[-–:]\s*\d+\b/g) ?? [];
+  // g.score berbentuk "Tim A 1 - 0 Tim B": ambil bagian angkanya saja.
+  const want = (g.score.match(/\d+\s*-\s*\d+/)?.[0] ?? "").replace(/\s/g, "");
+  return scores.every((sc) => sc.replace(/\s/g, "").replace(/[–:]/, "-") === want);
+}
+
 export async function goalCommentary(g: GoalInfo): Promise<string> {
   const provider = getProvider();
   const fact = g.ownGoal
     ? `Gol bunuh diri pemain ${g.concedingTeam} pada menit ${g.minute}, menguntungkan ${g.scorerTeam}. Skor sekarang ${g.score}.`
     : `${g.scorerName ? `${g.scorerName} (nomor ${g.scorerNumber})` : `Pemain nomor ${g.scorerNumber}`} dari ${g.scorerTeam} mencetak gol ke gawang ${g.concedingTeam} pada menit ${g.minute}. Skor sekarang ${g.score}.`;
-  const raw = await provider.chat(
-    [
-      {
-        role: "system",
-        content:
-          "Kamu komentator futsal Indonesia yang heboh dan lucu, seperti komentator TV. Tulis SATU atau DUA kalimat pendek reaksi atas gol berdasarkan fakta yang diberikan. Sebut nama pemain persis seperti yang diberikan, jangan mengarang nama atau kejadian lain, jangan menyingkat nama tim. Hanya teks komentar, tanpa tanda kutip, tanpa emoji.",
-      },
-      { role: "user", content: fact },
-    ],
-    { temperature: 0.95, maxTokens: 120 },
-  );
-  return clean(raw, 260) || `GOOOL! ${g.scorerTeam} mencetak gol di menit ${g.minute}!`;
+  // Dua percobaan; jika AI tetap ngawur, pakai komentar buatan kode.
+  for (const temperature of [0.8, 0.5]) {
+    try {
+      const raw = await provider.chat(
+        [
+          {
+            role: "system",
+            content:
+              "Kamu komentator futsal Indonesia yang heboh dan lucu, seperti komentator TV. Tulis SATU atau DUA kalimat pendek (paling banyak 25 kata) reaksi atas gol berdasarkan fakta yang diberikan, dalam bahasa Indonesia yang baku dan mudah dibaca. Sebut nama pemain dan nama tim persis seperti yang diberikan, jangan mengarang nama, merek, gelar, atau kejadian lain, jangan menyingkat nama tim. Hanya teks komentar, tanpa tanda kutip, tanpa emoji.",
+          },
+          { role: "user", content: fact },
+        ],
+        { temperature, maxTokens: 90 },
+      );
+      const text = clean(raw, 260);
+      if (goalLineOk(g, text)) return text;
+    } catch {
+      break;
+    }
+  }
+  return fallbackGoalLine(g);
 }
 
 export async function fulltimeAnalysis(f: FulltimeInfo): Promise<{ text: string; factChecked: boolean; source: "ai" | "kode" }> {

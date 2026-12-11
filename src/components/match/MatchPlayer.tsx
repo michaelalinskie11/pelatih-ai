@@ -7,6 +7,8 @@ import Footballer, { type FootballerDriver, type FootballerLook } from "./footba
 import type { SimView } from "./simView";
 
 export interface TeamLook {
+  /** ID tim (untuk lambang klub di stadion). */
+  teamId?: string;
   shirt: string;
   shorts: string;
   socks: string;

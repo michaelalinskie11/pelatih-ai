@@ -18,7 +18,7 @@ export const DT = 1 / 60;
 /** Lama pertandingan (detik simulasi). Ditampilkan sebagai 40 "menit" futsal. */
 export const MATCH_DURATION = 300;
 export const DISPLAY_MINUTES = 40;
-export const GOAL_PAUSE = 2.5;
+export const GOAL_PAUSE = 4;
 
 export const PLAYER_RADIUS = 0.35;
 export const PLAYER_MAX_SPEED = 6.2;

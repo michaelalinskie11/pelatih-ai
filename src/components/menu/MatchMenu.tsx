@@ -1,5 +1,6 @@
 "use client";
 
+import Crest from "@/components/Crest";
 import { useState } from "react";
 import { OPPONENT_STYLES } from "@/coach/tactics";
 import { DURATIONS, keeperShirt, kitOf, kitsClash, lineupProblem, type MatchSetup, STADIUMS } from "@/game/setup";
@@ -100,7 +101,10 @@ function TeamCard({ teamId, selected, tag, onClick }: { teamId: string; selected
       }`}
     >
       <div className="w-2 shrink-0" style={{ background: team.kits[0].shirt }} />
-      <div className="flex-1 px-4 py-3">
+      <div className="flex items-center pl-3">
+        <Crest teamId={team.id} size={52} />
+      </div>
+      <div className="flex-1 px-3 py-3">
         <div className="flex items-center gap-2">
           <span className="font-display text-2xl font-bold uppercase leading-none">{team.name}</span>
           {selected && tag && <span className="font-display bg-signal px-1.5 py-0.5 text-xs font-bold uppercase leading-none text-ink">{tag}</span>}

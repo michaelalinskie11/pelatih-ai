@@ -1,9 +1,11 @@
 "use client";
 
 import { OrbitControls } from "@react-three/drei";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { memo, type RefObject, Suspense, useRef, useState } from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
+import { memo, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { type Mesh, Vector3 } from "three";
+import { makeBallTexture } from "./ballTexture";
+import type { Cheer } from "./Crowd";
 import type { StadiumPreset } from "@/game/setup";
 import { BALL_RADIUS } from "@/sim/constants";
 import type { MatchEvent, MatchState, Role, TeamId } from "@/sim/types";
@@ -56,19 +58,33 @@ function snapshot(view: SimView): HudData {
 function SimRunner({
   viewRef,
   controlsRef,
-  hypeRef,
+  cheerRef,
   onHud,
 }: {
   viewRef: RefObject<SimView>;
   controlsRef: RefObject<Controls>;
-  hypeRef: RefObject<number>;
+  cheerRef: RefObject<Cheer>;
   onHud: (d: HudData) => void;
 }) {
   const timer = useRef(0);
   useFrame((_, dt) => {
     const c = controlsRef.current;
-    const fresh = viewRef.current.advance(dt, c.paused ? 0 : c.speed);
-    if (fresh.some((e) => e.type === "goal")) hypeRef.current = 1;
+    // Selebrasi gol selalu diputar kecepatan normal, meski laga sedang dipercepat.
+    const speed = viewRef.current.state.phase === "goal" ? 1 : c.speed;
+    const fresh = viewRef.current.advance(dt, c.paused ? 0 : speed);
+    const cheer = cheerRef.current;
+    for (const e of fresh) {
+      if (e.type === "goal") {
+        cheer[e.team] = 1;
+        cheer.goals[e.team] += 1;
+      } else if (e.type === "shot") {
+        // Tembakan: pendukung tim penyerang ikut berdiri sebentar.
+        cheer[e.team] = Math.max(cheer[e.team], 0.3);
+      }
+    }
+    // Semangat meluruh perlahan (sekitar 6 detik setelah gol).
+    cheer.home = Math.max(0, cheer.home - dt * 0.16);
+    cheer.away = Math.max(0, cheer.away - dt * 0.16);
     timer.current += dt;
     if (timer.current > 0.2 || fresh.some((e) => e.type !== "pass")) {
       timer.current = 0;
@@ -78,8 +94,13 @@ function SimRunner({
   return null;
 }
 
+const BALL_VISUAL_SCALE = 1.35;
+
 function Ball3D({ viewRef }: { viewRef: RefObject<SimView> }) {
   const mesh = useRef<Mesh>(null);
+  const texture = useMemo(() => makeBallTexture(), []);
+  useEffect(() => () => texture.dispose(), [texture]);
+  const axis = useRef(new Vector3());
   useFrame((_, dt) => {
     const m = mesh.current;
     if (!m) return;
@@ -87,25 +108,35 @@ function Ball3D({ viewRef }: { viewRef: RefObject<SimView> }) {
     const p = view.ballPos();
     const h = view.ballHeight();
     // Tinggi semu untuk umpan lambung/tembakan (parabola sederhana).
-    m.position.set(p.x, BALL_RADIUS + h * h * 1.6, p.y);
-    // Bola menggelinding: berputar sesuai arah & kecepatan.
+    m.position.set(p.x, BALL_RADIUS * BALL_VISUAL_SCALE + h * h * 1.6, p.y);
+    // Bola menggelinding: berputar pada sumbu tegak lurus arah gerak (sim y = dunia z).
     const vel = view.ballVel();
-    m.rotation.z -= (vel.x * dt) / BALL_RADIUS;
-    m.rotation.x += (vel.y * dt) / BALL_RADIUS;
+    const speed = Math.hypot(vel.x, vel.y);
+    if (speed > 0.01) {
+      axis.current.set(vel.y, 0, -vel.x).normalize();
+      m.rotateOnWorldAxis(axis.current, (speed * dt) / (BALL_RADIUS * BALL_VISUAL_SCALE));
+    }
   });
   return (
     // Sedikit dibesarkan secara visual agar mudah terlihat dari kamera TV.
-    <mesh ref={mesh} castShadow scale={1.35}>
-      <icosahedronGeometry args={[BALL_RADIUS, 1]} />
-      <meshStandardMaterial color="#ffffff" flatShading roughness={0.5} emissive="#ffffff" emissiveIntensity={0.15} />
+    <mesh ref={mesh} castShadow scale={BALL_VISUAL_SCALE}>
+      <sphereGeometry args={[BALL_RADIUS, 32, 20]} />
+      <meshStandardMaterial map={texture} roughness={0.42} emissive="#ffffff" emissiveMap={texture} emissiveIntensity={0.12} />
     </mesh>
   );
 }
 
-function CameraController({ viewRef, controlsRef }: { viewRef: RefObject<SimView>; controlsRef: RefObject<Controls> }) {
-  const { camera } = useThree();
+function CameraController({
+  viewRef,
+  controlsRef,
+  cheerRef,
+}: {
+  viewRef: RefObject<SimView>;
+  controlsRef: RefObject<Controls>;
+  cheerRef: RefObject<Cheer>;
+}) {
   const cam = useRef({ look: new Vector3(), pos: new Vector3(0, 18, 30) });
-  useFrame((_, dt) => {
+  useFrame(({ camera }, dt) => {
     const mode = controlsRef.current.camera;
     if (mode === "bebas") return; // dikendalikan OrbitControls
     const ball = viewRef.current.ballPos();
@@ -113,14 +144,26 @@ function CameraController({ viewRef, controlsRef }: { viewRef: RefObject<SimView
     const k = Math.min(1, dt * 2.5);
     if (mode === "tv") {
       // Kamera siaran TV: dari tribun utama, mengikuti bola menyamping.
-      c.pos.lerp(new Vector3(ball.x * 0.75, 12.5, 25), k);
-      c.look.lerp(new Vector3(ball.x * 0.9, 0, ball.y * 0.4), k);
+      // Saat selebrasi gol, kamera sedikit mendongak ke tribun yang berpesta.
+      const cheer = cheerRef.current;
+      const party = Math.max(cheer.home, cheer.away);
+      const lift = viewRef.current.state.phase === "goal" ? Math.min(1, party * 1.4) : 0;
+      const side = cheer.home >= cheer.away ? -1 : 1;
+      c.pos.lerp(new Vector3(ball.x * 0.75 + side * lift * 4, 12.5 - lift * 2.5, 25 - lift * 3), k);
+      c.look.lerp(new Vector3(ball.x * 0.9 * (1 - lift) + side * lift * 9, lift * 6.5, ball.y * 0.4 * (1 - lift) - lift * 10), k);
     } else {
       // Kamera atas: seperti papan taktik.
       c.pos.lerp(new Vector3(0, 46, 6), k);
       c.look.lerp(new Vector3(0, 0, 0), k);
     }
     camera.position.copy(c.pos);
+    // Getaran kecil saat stadion bergemuruh setelah gol.
+    const quake = Math.max(cheerRef.current.home, cheerRef.current.away);
+    if (quake > 0.6) {
+      const a = (quake - 0.6) * 0.25;
+      camera.position.x += (Math.random() - 0.5) * a;
+      camera.position.y += (Math.random() - 0.5) * a;
+    }
     camera.lookAt(c.look);
   });
   return null;
@@ -150,7 +193,11 @@ interface Props {
 
 function MatchScene({ view, controlsRef, onHud, looks, stadium }: Props) {
   const viewRef = useRef(view);
-  const hypeRef = useRef(0);
+  const fanColors = useMemo(
+    () => ({ home: [looks.home.shirt, looks.home.shorts] as [string, string], away: [looks.away.shirt, looks.away.shorts] as [string, string] }),
+    [looks],
+  );
+  const cheerRef = useRef<Cheer>({ home: 0, away: 0, goals: { home: 0, away: 0 } });
 
   return (
     <Canvas shadows="percentage" dpr={[1, 2]} camera={{ fov: 42, near: 0.5, far: 300, position: [0, 18, 30] }}>
@@ -174,7 +221,12 @@ function MatchScene({ view, controlsRef, onHud, looks, stadium }: Props) {
       <directionalLight position={[-14, 20, -16]} intensity={0.9} color="#cfe0ff" />
 
       <Pitch grass={stadium.grass} />
-      <Stadium hypeRef={hypeRef} preset={stadium} teamColors={[looks.home.shirt, looks.away.shirt]} />
+      <Stadium
+        cheerRef={cheerRef}
+        preset={stadium}
+        colors={fanColors}
+        crests={[looks.home.teamId, looks.away.teamId]}
+      />
       <Suspense fallback={null}>
         {view.state.players.map((p, i) => (
           <MatchPlayer key={p.id} player={p} index={i} look={looks[p.team]} viewRef={viewRef} />
@@ -182,8 +234,8 @@ function MatchScene({ view, controlsRef, onHud, looks, stadium }: Props) {
       </Suspense>
       <Ball3D viewRef={viewRef} />
 
-      <SimRunner viewRef={viewRef} controlsRef={controlsRef} hypeRef={hypeRef} onHud={onHud} />
-      <CameraController viewRef={viewRef} controlsRef={controlsRef} />
+      <SimRunner viewRef={viewRef} controlsRef={controlsRef} cheerRef={cheerRef} onHud={onHud} />
+      <CameraController viewRef={viewRef} controlsRef={controlsRef} cheerRef={cheerRef} />
       <FreeCamera controlsRef={controlsRef} />
     </Canvas>
   );

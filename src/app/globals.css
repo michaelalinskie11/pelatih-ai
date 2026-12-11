@@ -71,3 +71,117 @@ body {
 .animate-wipe {
   animation: wipe 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
+
+/* ---------------- Animasi gol ---------------- */
+/* Fase gol berlangsung 4 detik: animasi teks selesai ~2,9 detik, sisanya menampilkan pesta di tribun. */
+
+@keyframes goal-flash {
+  0% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.animate-goal-flash {
+  animation: goal-flash 0.5s ease-out both;
+}
+
+@keyframes goal-band {
+  0% {
+    transform: translateX(-105%) skewY(-4deg);
+  }
+  100% {
+    transform: translateX(0) skewY(-4deg);
+  }
+}
+.animate-goal-band {
+  animation: goal-band 0.42s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+
+/* Tiap huruf jatuh dari atas lalu terus berdenyut seperti teriakan. */
+@keyframes goal-letter-in {
+  0% {
+    transform: translateY(-120%) scale(2.4) rotate(-12deg);
+    opacity: 0;
+  }
+  60% {
+    transform: translateY(6%) scale(0.92) rotate(2deg);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes goal-letter-pulse {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-6%) scale(1.07);
+  }
+}
+.goal-letter {
+  animation:
+    goal-letter-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    goal-letter-pulse 0.55s ease-in-out 5;
+  -webkit-text-stroke: 4px var(--color-ink);
+  paint-order: stroke fill;
+  text-shadow: 7px 7px 0 var(--color-ink);
+}
+
+@keyframes goal-info {
+  0% {
+    transform: translateY(30px);
+    opacity: 0;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+.animate-goal-info {
+  animation: goal-info 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) 0.75s both;
+}
+
+@keyframes crest-pop {
+  0% {
+    transform: scale(0) rotate(-40deg);
+  }
+  70% {
+    transform: scale(1.2) rotate(6deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+.animate-crest-pop {
+  animation: crest-pop 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.9s both;
+}
+
+@keyframes goal-exit {
+  0%,
+  85% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+.animate-goal-exit {
+  animation: goal-exit 2.9s ease-in both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goal-letter,
+  .animate-goal-band,
+  .animate-goal-info,
+  .animate-crest-pop,
+  .animate-goal-flash {
+    animation-duration: 0.01s;
+  }
+}

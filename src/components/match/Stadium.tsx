@@ -1,10 +1,11 @@
 "use client";
 
-import { useFrame } from "@react-three/fiber";
-import { type RefObject, useEffect, useMemo, useRef } from "react";
-import { CanvasTexture, Color, type InstancedMesh, Object3D, SRGBColorSpace } from "three";
+import { type RefObject, useEffect, useMemo, useState } from "react";
+import { CanvasTexture, SRGBColorSpace, type Texture } from "three";
+import { crestUrl } from "@/game/crests";
 import { GOAL_HALF, HALF_LENGTH, HALF_WIDTH } from "@/sim/constants";
 import type { StadiumPreset } from "@/game/setup";
+import { Celebration, type Cheer, Crowd, type FanColors, type Seat } from "./Crowd";
 import { Block, Cyl } from "./parts";
 
 // Stadion: pagar papan iklan (bola memantul di sini), tribun, penonton, lampu.
@@ -84,20 +85,11 @@ function Boards() {
 
 // ---------------------------------------------------------------------------
 
-interface Seat {
-  x: number;
-  y: number;
-  z: number;
-  /** Arah hadap penonton (menghadap lapangan). */
-  rotY: number;
-  phase: number;
-}
-
 const TIERS = 6;
 const TIER_STEP_H = 0.7;
 const TIER_STEP_D = 1.1;
 
-/** Tribun bertingkat di satu sisi + daftar posisi kursi penontonnya. */
+/** Tribun bertingkat di satu sisi + daftar posisi berdiri penontonnya. */
 function standSeats(cx: number, cz: number, length: number, rotY: number): Seat[] {
   const seats: Seat[] = [];
   // Arah "ke belakang" tribun (menjauhi lapangan).
@@ -106,13 +98,16 @@ function standSeats(cx: number, cz: number, length: number, rotY: number): Seat[
   const alongX = Math.abs(backZ);
   const alongZ = Math.abs(backX);
   for (let tier = 0; tier < TIERS; tier++) {
-    const count = Math.floor(length / 0.85);
+    const count = Math.floor(length / 0.62);
     for (let i = 0; i < count; i++) {
-      const along = -length / 2 + (i + 0.5) * (length / count);
+      // Sedikit geser acak (tetap) agar barisan tidak terlihat seperti robot.
+      const jitter = Math.sin(i * 12.9898 + tier * 78.233) * 0.12;
+      const along = -length / 2 + (i + 0.5 + (tier % 2) * 0.5) * (length / count) + jitter;
+      if (Math.abs(along) > length / 2) continue;
       seats.push({
-        x: cx + backX * tier * TIER_STEP_D + alongX * along,
-        y: 0.9 + tier * TIER_STEP_H,
-        z: cz + backZ * tier * TIER_STEP_D + alongZ * along,
+        x: cx + backX * (tier * TIER_STEP_D + 0.15) + alongX * along,
+        y: 0.55 + tier * TIER_STEP_H,
+        z: cz + backZ * (tier * TIER_STEP_D + 0.15) + alongZ * along,
         rotY,
         phase: (i * 1.7 + tier * 2.3) % (Math.PI * 2),
       });
@@ -161,56 +156,6 @@ const STANDS = [
   { cx: -(HALF_LENGTH + 2.2), cz: 0, length: HALF_WIDTH * 2 + 2, rotY: Math.PI / 2, roof: false },
 ];
 
-/** Ribuan penonton dalam satu InstancedMesh: digambar sekaligus, tetap ringan. */
-function Crowd({ hypeRef, density, teamColors }: { hypeRef: RefObject<number>; density: number; teamColors: [string, string] }) {
-  const mesh = useRef<InstancedMesh>(null);
-  // Kepadatan penonton: ambil sebagian kursi secara merata (pola tetap, tidak acak).
-  const seats = useMemo(
-    () => STANDS.flatMap((s) => standSeats(s.cx, s.cz, s.length, s.rotY)).filter((_, i) => ((i * 37) % 100) / 100 < density),
-    [density],
-  );
-  const dummy = useMemo(() => new Object3D(), []);
-
-  useEffect(() => {
-    const m = mesh.current;
-    if (!m) return;
-    const palette = [teamColors[0], teamColors[1], "#f2f2f2", "#ffd23f", "#2b2b2b"];
-    const color = new Color();
-    seats.forEach((seat, i) => {
-      // Penonton di sisi kiri lebih banyak mendukung tim tuan rumah, sisi kanan tim tamu.
-      const fan = seat.x < -2 ? 0 : seat.x > 2 ? 1 : Math.floor(seat.phase) % 2;
-      const pick = (i * 7) % 10 < 6 ? fan : 2 + ((i * 3) % 3);
-      color.set(palette[pick]);
-      m.setColorAt(i, color);
-    });
-    if (m.instanceColor) m.instanceColor.needsUpdate = true;
-  }, [seats, teamColors]);
-
-  useFrame(({ clock }, dt) => {
-    const m = mesh.current;
-    if (!m) return;
-    // Kegembiraan penonton meluruh perlahan setelah gol.
-    hypeRef.current = Math.max(0, hypeRef.current - dt * 0.25);
-    const hype = hypeRef.current;
-    const t = clock.elapsedTime;
-    seats.forEach((seat, i) => {
-      const jump = Math.max(0, Math.sin(t * (6 + hype * 6) + seat.phase)) * (0.04 + hype * 0.45);
-      dummy.position.set(seat.x, seat.y + jump, seat.z);
-      dummy.rotation.set(0, seat.rotY, 0);
-      dummy.updateMatrix();
-      m.setMatrixAt(i, dummy.matrix);
-    });
-    m.instanceMatrix.needsUpdate = true;
-  });
-
-  return (
-    <instancedMesh ref={mesh} args={[undefined, undefined, seats.length]} castShadow>
-      <boxGeometry args={[0.45, 0.7, 0.35]} />
-      <meshStandardMaterial roughness={0.9} />
-    </instancedMesh>
-  );
-}
-
 function FloodlightTower({ x, z }: { x: number; z: number }) {
   return (
     <group position={[x, 0, z]}>
@@ -244,24 +189,88 @@ function IndoorShell() {
   );
 }
 
-interface StadiumProps {
-  hypeRef: RefObject<number>;
-  preset: StadiumPreset;
-  /** Warna jersey tuan rumah & tamu (untuk atribut penonton). */
-  teamColors?: [string, string];
+/** Spanduk bergambar lambang klub, digantung di depan atap tribun seberang (terlihat dari kamera TV). */
+function CrestBanner({ teamId, color, x, indoor }: { teamId: string; color: string; x: number; indoor: boolean }) {
+  const [tex, setTex] = useState<Texture | null>(null);
+  useEffect(() => {
+    let live = true;
+    let made: CanvasTexture | null = null;
+    const img = new Image();
+    img.onload = () => {
+      if (!live) return;
+      const c = document.createElement("canvas");
+      c.width = 720;
+      c.height = 520;
+      const g = c.getContext("2d")!;
+      g.fillStyle = color;
+      g.fillRect(0, 0, c.width, c.height);
+      // Garis miring samar + bingkai gelap, seperti spanduk kain suporter.
+      g.fillStyle = "rgba(0,0,0,0.13)";
+      for (let i = -c.height; i < c.width; i += 70) {
+        g.beginPath();
+        g.moveTo(i, c.height);
+        g.lineTo(i + 35, c.height);
+        g.lineTo(i + 35 + c.height * 0.5, 0);
+        g.lineTo(i + c.height * 0.5, 0);
+        g.fill();
+      }
+      g.strokeStyle = "#0b0f19";
+      g.lineWidth = 18;
+      g.strokeRect(9, 9, c.width - 18, c.height - 18);
+      g.drawImage(img, (c.width - 400) / 2, 40, 400, 448);
+      made = new CanvasTexture(c);
+      made.colorSpace = SRGBColorSpace;
+      setTex(made);
+    };
+    img.src = crestUrl(teamId);
+    return () => {
+      live = false;
+      made?.dispose();
+    };
+  }, [teamId, color]);
+  // Terbuka: digantung di tepi depan atap. Arena tertutup: di dinding belakang.
+  const z = indoor ? -(HALF_WIDTH * 2 + 20) / 2 + 0.3 : -(HALF_WIDTH + 2.2) + 0.58;
+  const y = indoor ? 6.5 : 5.85;
+  return (
+    <mesh position={[x, y, z]}>
+      <planeGeometry args={[3.6, 2.6]} />
+      {/* key: material baru saat tekstur siap (shader perlu dikompilasi ulang untuk peta tekstur) */}
+      {tex ? (
+        <meshStandardMaterial key="tex" map={tex} roughness={0.95} emissive="#ffffff" emissiveMap={tex} emissiveIntensity={0.3} />
+      ) : (
+        <meshStandardMaterial key="plain" color={color} />
+      )}
+    </mesh>
+  );
 }
 
-export default function Stadium({ hypeRef, preset, teamColors = ["#e63946", "#2f6fdf"] }: StadiumProps) {
+interface StadiumProps {
+  cheerRef: RefObject<Cheer>;
+  preset: StadiumPreset;
+  /** Warna & tim tuan rumah dan tamu (untuk atribut penonton dan spanduk). */
+  colors: FanColors;
+  crests?: [string | undefined, string | undefined];
+}
+
+export default function Stadium({ cheerRef, preset, colors, crests }: StadiumProps) {
   const cornerX = HALF_LENGTH + 8;
   const cornerZ = HALF_WIDTH + 8;
+  // Kepadatan penonton: ambil sebagian tempat secara merata (pola tetap, tidak acak).
+  const seats = useMemo(
+    () => STANDS.flatMap((s) => standSeats(s.cx, s.cz, s.length, s.rotY)).filter((_, i) => ((i * 37) % 100) / 100 < preset.crowd),
+    [preset.crowd],
+  );
   return (
     <group>
       <Boards />
       {STANDS.map((s, i) => (
         <StandBlocks key={i} {...s} roof={s.roof && !preset.indoor} colors={preset.standColor} />
       ))}
-      {/* key: jumlah kursi berbeda per stadion, InstancedMesh perlu dibuat ulang */}
-      <Crowd key={preset.id} hypeRef={hypeRef} density={preset.crowd} teamColors={teamColors} />
+      {/* key: jumlah orang berbeda per stadion, InstancedMesh perlu dibuat ulang */}
+      <Crowd key={`crowd-${preset.id}`} seats={seats} colors={colors} cheerRef={cheerRef} />
+      <Celebration key={`party-${preset.id}`} seats={seats} colors={colors} cheerRef={cheerRef} fireworks={!preset.indoor} />
+      {crests?.[0] && <CrestBanner teamId={crests[0]} color={colors.home[0]} x={-9} indoor={preset.indoor} />}
+      {crests?.[1] && <CrestBanner teamId={crests[1]} color={colors.away[0]} x={9} indoor={preset.indoor} />}
       {preset.floodlights &&
         [
           [cornerX, cornerZ],

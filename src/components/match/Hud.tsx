@@ -1,5 +1,6 @@
 "use client";
 
+import Crest from "@/components/Crest";
 import type { MatchInfo } from "@/game/matchInfo";
 import { playerFromSimId } from "@/game/matchInfo";
 import type { MatchEvent, TeamId } from "@/sim/types";
@@ -37,7 +38,10 @@ function Scorebug({ info, hud, duration }: { info: MatchInfo; hud: HudData; dura
   const side = (team: TeamId) => (
     <div className="flex items-stretch">
       <div className="w-1.5" style={{ background: info[team].shirt }} />
-      <div className="font-display flex w-16 items-center justify-center bg-panel text-xl font-bold uppercase">{info[team].short}</div>
+      <div className="flex items-center bg-panel pl-2">
+        <Crest teamId={info[team].team.id} size={30} />
+      </div>
+      <div className="font-display flex w-14 items-center justify-center bg-panel text-xl font-bold uppercase">{info[team].short}</div>
     </div>
   );
   const live = hud.phase === "play" || hud.phase === "goal";
@@ -50,7 +54,10 @@ function Scorebug({ info, hud, duration }: { info: MatchInfo; hud: HudData; dura
         <span>{hud.score.away}</span>
       </div>
       <div className="flex items-stretch">
-        <div className="font-display flex w-16 items-center justify-center bg-panel text-xl font-bold uppercase">{info.away.short}</div>
+        <div className="font-display flex w-14 items-center justify-center bg-panel text-xl font-bold uppercase">{info.away.short}</div>
+        <div className="flex items-center bg-panel pr-2">
+          <Crest teamId={info.away.team.id} size={30} />
+        </div>
         <div className="w-1.5" style={{ background: info.away.shirt }} />
       </div>
       <div className="font-display flex items-center bg-ink px-3 text-xl font-semibold tabular-nums">
@@ -66,19 +73,51 @@ function Scorebug({ info, hud, duration }: { info: MatchInfo; hud: HudData; dura
   );
 }
 
-function GoalBand({ info, goal }: { info: MatchInfo; goal: MatchEvent }) {
+const GOAL_WORD = "GOOOOLLL!!!";
+
+/** Animasi gol layar penuh: pita warna tim, huruf GOOOOLLL berjatuhan, lambang & pencetak gol. */
+function GoalCelebration({ info, goal, score, minute }: { info: MatchInfo; goal: MatchEvent; score: Record<TeamId, number>; minute: string }) {
   const scorer = playerFromSimId(info, goal.player);
   const team = info[goal.team];
   const own = goal.other === "own-goal";
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-[30%] flex justify-center">
-      <div className="animate-wipe flex items-stretch shadow-[0_12px_40px_rgba(0,0,0,0.5)]">
-        <div className="font-display flex items-center px-8 text-7xl font-extrabold uppercase italic text-ink" style={{ background: "var(--color-signal)" }}>
-          Gol
+    <div className="animate-goal-exit pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="absolute inset-0 animate-goal-flash bg-white" />
+      <div
+        className="animate-goal-band absolute -inset-x-[10%] top-[20%] h-[40%] shadow-[0_20px_60px_rgba(0,0,0,0.55)]"
+        style={{
+          background: `repeating-linear-gradient(115deg, rgba(0,0,0,0.0) 0 38px, rgba(0,0,0,0.12) 38px 76px), ${team.shirt}`,
+        }}
+      />
+      <div className="animate-goal-band absolute -inset-x-[10%] top-[calc(60%-10px)] h-3 bg-signal [animation-delay:60ms]" />
+      {/* Teks dipusatkan di area kiri panel asisten pelatih (lebar panel 360px + jarak). */}
+      <div className="absolute left-0 right-0 top-[20%] flex h-[40%] items-center justify-center md:right-[400px]">
+        <div className="font-display flex select-none text-[clamp(64px,10vw,200px)] font-extrabold italic uppercase leading-none tracking-tight">
+          {GOAL_WORD.split("").map((ch, i) => (
+            <span
+              key={i}
+              className="goal-letter inline-block text-white"
+              style={{ animationDelay: `${120 + i * 55}ms, ${700 + i * 55}ms` }}
+            >
+              {ch}
+            </span>
+          ))}
         </div>
-        <div className="flex flex-col justify-center px-6 py-3" style={{ background: team.shirt }}>
-          <div className="font-display text-sm font-semibold uppercase tracking-[0.25em] text-white/80">{team.name}</div>
-          <div className="font-display text-4xl font-bold uppercase text-white">{own ? "Gol bunuh diri" : (scorer?.name ?? team.name)}</div>
+      </div>
+      <div className="absolute left-0 right-0 top-[calc(60%+18px)] flex justify-center md:right-[400px]">
+        <div className="animate-goal-info flex items-stretch shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
+          <div className="flex items-center bg-paper px-3 py-2">
+            <Crest teamId={team.team.id} size={64} className="animate-crest-pop" />
+          </div>
+          <div className="flex flex-col justify-center bg-ink px-5 py-2">
+            <div className="font-display text-sm font-semibold uppercase tracking-[0.25em] text-signal">
+              {own ? "Gol bunuh diri" : `Gol ${minute}`} · {team.name}
+            </div>
+            <div className="font-display text-4xl font-bold uppercase leading-tight">{own ? `untuk ${team.name}` : (scorer?.name ?? team.name)}</div>
+          </div>
+          <div className="font-display flex items-center bg-signal px-5 text-4xl font-extrabold tabular-nums text-ink">
+            {score.home}-{score.away}
+          </div>
         </div>
       </div>
     </div>
@@ -133,6 +172,8 @@ interface Props {
   analysis: { text: string; source: "ai" | "kode" } | null;
   onRematch: () => void;
   onExit: () => void;
+  sound: boolean;
+  setSound: (v: boolean) => void;
 }
 
 export default function Hud(props: Props) {
@@ -168,7 +209,9 @@ export default function Hud(props: Props) {
         ))}
       </div>
 
-      {hud.phase === "goal" && lastGoal && <GoalBand info={info} goal={lastGoal} />}
+      {hud.phase === "goal" && lastGoal && (
+        <GoalCelebration key={hud.goals.length} info={info} goal={lastGoal} score={hud.score} minute={clock(lastGoal.t)} />
+      )}
 
       {/* Komentator: lower third */}
       {commentary && hud.phase !== "fulltime" && (
@@ -211,6 +254,9 @@ export default function Hud(props: Props) {
             <button onClick={() => props.setShowStats(!props.showStats)} className={`${btn} ${props.showStats ? on : off}`}>
               Statistik
             </button>
+            <button onClick={() => props.setSound(!props.sound)} className={`${btn} w-24 ${props.sound ? off : "text-muted hover:bg-panel-2"}`}>
+              {props.sound ? "Suara" : "Senyap"}
+            </button>
             <button onClick={props.onExit} className={`${btn} text-muted hover:text-paper`}>
               Menu
             </button>
@@ -227,6 +273,7 @@ export default function Hud(props: Props) {
               {(["home", "away"] as TeamId[]).map((team, i) => (
                 <div key={team} className={`flex items-center gap-3 ${i ? "flex-row-reverse text-right" : ""}`}>
                   <div className="h-14 w-2" style={{ background: info[team].shirt }} />
+                  <Crest teamId={info[team].team.id} size={56} />
                   <div className="font-display text-3xl font-bold uppercase leading-none">{info[team].name}</div>
                 </div>
               ))}

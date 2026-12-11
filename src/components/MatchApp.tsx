@@ -10,6 +10,7 @@ import CoachPanel, { type CoachMessage } from "./coach/CoachPanel";
 import Hud from "./match/Hud";
 import MatchScene, { type Controls, type HudData } from "./match/MatchScene";
 import { SimView } from "./match/simView";
+import { StadiumAudio } from "./match/stadiumAudio";
 import SubsPanel from "./match/SubsPanel";
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {
@@ -99,6 +100,39 @@ export default function MatchApp({ setup, seed, onExit }: Props) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // ---------------- Suara stadion ----------------
+  const [sound, setSound] = useState(true);
+  const audioRef = useRef<StadiumAudio | null>(null);
+  const heard = useRef({ goals: 0, shots: 0, fulltime: false });
+  useEffect(() => {
+    const audio = new StadiumAudio();
+    audioRef.current = audio;
+    heard.current = { goals: 0, shots: 0, fulltime: false };
+    audio.start();
+    audio.whistle(1, true); // peluit sepak mula
+    return () => {
+      audio.stop();
+      audioRef.current = null;
+    };
+  }, [round]);
+  useEffect(() => {
+    audioRef.current?.setMuted(!sound);
+  }, [sound]);
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!hud || !audio) return;
+    const h = heard.current;
+    const shots = hud.stats.home.shots + hud.stats.away.shots;
+    if (hud.goals.length > h.goals) audio.goal();
+    else if (shots > h.shots) audio.shot();
+    if (hud.phase === "fulltime" && !h.fulltime) {
+      h.fulltime = true;
+      audio.whistle(3, true);
+    }
+    h.goals = hud.goals.length;
+    h.shots = shots;
+  }, [hud]);
 
   // Dipanggil setiap ada ringkasan baru dari simulasi (beberapa kali per detik, di luar render).
   // Isinya diperbarui setiap render lewat efek di bawah, agar selalu memakai state terbaru.
@@ -298,8 +332,8 @@ export default function MatchApp({ setup, seed, onExit }: Props) {
 
   const looks = useMemo(
     () => ({
-      home: { shirt: info.home.shirt, shorts: info.home.shorts, socks: info.home.socks, keeperShirt: info.home.keeperShirt },
-      away: { shirt: info.away.shirt, shorts: info.away.shorts, socks: info.away.socks, keeperShirt: info.away.keeperShirt },
+      home: { teamId: info.home.team.id, shirt: info.home.shirt, shorts: info.home.shorts, socks: info.home.socks, keeperShirt: info.home.keeperShirt },
+      away: { teamId: info.away.team.id, shirt: info.away.shirt, shorts: info.away.shorts, socks: info.away.socks, keeperShirt: info.away.keeperShirt },
     }),
     [info],
   );
@@ -342,6 +376,8 @@ export default function MatchApp({ setup, seed, onExit }: Props) {
         analysis={analysis}
         onRematch={rematch}
         onExit={onExit}
+        sound={sound}
+        setSound={setSound}
       />
       {hud && showSubs && hud.phase !== "fulltime" && (
         <SubsPanel info={info} hud={hud} bench={benchList} onSub={(outId, inId) => doSub("home", outId, inId)} onClose={() => setShowSubs(false)} />
