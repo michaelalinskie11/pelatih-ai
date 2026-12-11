@@ -23,7 +23,7 @@ export interface FulltimeInfo {
 
 /** Bandingkan satu statistik dan tulis sebagai kalimat fakta. */
 function compare(label: string, us: TeamSummary, them: TeamSummary, a: number, b: number, unit = "") {
-  if (a === b) return `${label} sama: ${a}${unit}.`;
+  if (a === b) return `${label[0].toUpperCase()}${label.slice(1)} sama: ${a}${unit}.`;
   const [lead, lag, x, y] = a > b ? [us, them, a, b] : [them, us, b, a];
   return `${lead.name} unggul ${label} (${x}${unit} berbanding ${y}${unit} milik ${lag.name}).`;
 }

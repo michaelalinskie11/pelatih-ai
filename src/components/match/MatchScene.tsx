@@ -2,12 +2,13 @@
 
 import { OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { memo, type RefObject, useRef, useState } from "react";
+import { memo, type RefObject, Suspense, useRef, useState } from "react";
 import { type Mesh, Vector3 } from "three";
+import type { StadiumPreset } from "@/game/setup";
 import { BALL_RADIUS } from "@/sim/constants";
-import type { MatchEvent, MatchState, TeamId } from "@/sim/types";
+import type { MatchEvent, MatchState, Role, TeamId } from "@/sim/types";
+import MatchPlayer, { type TeamLook } from "./MatchPlayer";
 import Pitch from "./Pitch";
-import PlayerModel from "./PlayerModel";
 import Stadium from "./Stadium";
 import type { SimView } from "./simView";
 
@@ -31,11 +32,14 @@ export interface HudData {
   feed: MatchEvent[];
   /** Semua gol (untuk memicu komentator). */
   goals: MatchEvent[];
+  /** Pemain di lapangan saat ini (untuk panel pergantian pemain). */
+  onField: { id: string; team: TeamId; name: string; number: number; role: Role; stamina: number }[];
 }
 
 function snapshot(view: SimView): HudData {
   const s = view.state;
   return {
+    onField: s.players.map((p) => ({ id: p.id, team: p.team, name: p.name, number: p.number, role: p.role, stamina: p.stamina })),
     t: s.t,
     phase: s.phase,
     score: { home: s.stats.home.goals, away: s.stats.away.goals },
@@ -134,26 +138,30 @@ function FreeCamera({ controlsRef }: { controlsRef: RefObject<Controls> }) {
 // ---------------------------------------------------------------------------
 
 interface Props {
-  /** Simulasi dibuat oleh MatchApp agar panel pelatih juga bisa mengubah taktiknya. */
+  /** Simulasi dibuat oleh MatchApp agar panel pelatih juga bisa mengubah taktik & mengganti pemain. */
   view: SimView;
   controlsRef: RefObject<Controls>;
   onHud: (d: HudData) => void;
+  looks: Record<TeamId, TeamLook>;
+  stadium: StadiumPreset;
+  /** Berubah setiap ada pergantian pemain, agar daftar pemain di scene diperbarui. */
+  rosterVersion: number;
 }
 
-function MatchScene({ view, controlsRef, onHud }: Props) {
+function MatchScene({ view, controlsRef, onHud, looks, stadium }: Props) {
   const viewRef = useRef(view);
   const hypeRef = useRef(0);
 
   return (
     <Canvas shadows="percentage" dpr={[1, 2]} camera={{ fov: 42, near: 0.5, far: 300, position: [0, 18, 30] }}>
-      <color attach="background" args={["#0b1222"]} />
-      <fog attach="fog" args={["#0b1222", 60, 140]} />
-      <hemisphereLight args={["#bcd3ff", "#1b2a1e", 0.9]} />
+      <color attach="background" args={[stadium.sky]} />
+      <fog attach="fog" args={[stadium.sky, 60, 140]} />
+      <hemisphereLight args={[stadium.hemiSky, stadium.hemiGround, stadium.hemiIntensity]} />
       <ambientLight intensity={0.25} />
       <directionalLight
-        position={[12, 32, 18]}
-        intensity={2.6}
-        color="#fff6e0"
+        position={stadium.sunPosition}
+        intensity={stadium.sunIntensity}
+        color={stadium.sunColor}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-34}
@@ -165,11 +173,13 @@ function MatchScene({ view, controlsRef, onHud }: Props) {
       />
       <directionalLight position={[-14, 20, -16]} intensity={0.9} color="#cfe0ff" />
 
-      <Pitch />
-      <Stadium hypeRef={hypeRef} />
-      {view.state.players.map((p, i) => (
-        <PlayerModel key={p.id} player={p} index={i} viewRef={viewRef} />
-      ))}
+      <Pitch grass={stadium.grass} />
+      <Stadium hypeRef={hypeRef} preset={stadium} teamColors={[looks.home.shirt, looks.away.shirt]} />
+      <Suspense fallback={null}>
+        {view.state.players.map((p, i) => (
+          <MatchPlayer key={p.id} player={p} index={i} look={looks[p.team]} viewRef={viewRef} />
+        ))}
+      </Suspense>
       <Ball3D viewRef={viewRef} />
 
       <SimRunner viewRef={viewRef} controlsRef={controlsRef} hypeRef={hypeRef} onHud={onHud} />

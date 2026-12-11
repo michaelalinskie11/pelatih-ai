@@ -12,28 +12,26 @@ export interface CoachMessage {
 }
 
 const QUICK: [string, string][] = [
-  ["🔥", "Tekan habis-habisan, rebut bola secepatnya!"],
-  ["🛡️", "Amankan hasil, bertahan rapat"],
-  ["↔️", "Serang lewat sayap"],
-  ["🎯", "Main sabar, kuasai bola"],
-  ["⚡", "Serangan balik cepat!"],
-  ["😮‍💨", "Kurangi pressing, pemain mulai capek"],
+  ["Tekan", "Tekan habis-habisan, rebut bola secepatnya!"],
+  ["Bertahan", "Amankan hasil, bertahan rapat"],
+  ["Sayap", "Serang lewat sayap"],
+  ["Sabar", "Main sabar, kuasai bola"],
+  ["Serangan balik", "Serangan balik cepat!"],
+  ["Ganti yang capek", "Ganti pemain yang paling capek"],
 ];
 
-const panel = "rounded-2xl border border-white/10 bg-slate-950/80 text-white shadow-xl backdrop-blur";
-
-function TacticBar({ k, value }: { k: TacticKey; value: number }) {
+function TacticBar({ k, value, accent }: { k: TacticKey; value: number; accent: string }) {
   const info = TACTIC_INFO[k];
   return (
     <div>
-      <div className="flex justify-between text-xs">
-        <span className="font-semibold">{info.label}</span>
-        <span className="text-white/60">{levelOf(value)}</span>
+      <div className="flex items-baseline justify-between">
+        <span className="font-display text-sm font-semibold uppercase tracking-wide">{info.label}</span>
+        <span className="text-xs text-muted">{levelOf(value)}</span>
       </div>
-      <div className="mt-1 h-2 rounded-full bg-white/10">
-        <div className="h-2 rounded-full bg-gradient-to-r from-rose-500 to-amber-400 transition-all duration-700" style={{ width: `${value * 100}%` }} />
+      <div className="mt-1 h-1.5 bg-line">
+        <div className="h-1.5 transition-all duration-700" style={{ width: `${value * 100}%`, background: accent }} />
       </div>
-      <div className="mt-0.5 flex justify-between text-[10px] uppercase tracking-wide text-white/40">
+      <div className="mt-0.5 flex justify-between text-[10px] uppercase tracking-wider text-muted">
         <span>{info.low}</span>
         <span>{info.high}</span>
       </div>
@@ -42,6 +40,8 @@ function TacticBar({ k, value }: { k: TacticKey; value: number }) {
 }
 
 interface Props {
+  teamName: string;
+  accent: string;
   tactics: Tactics;
   messages: CoachMessage[];
   loading: boolean;
@@ -50,7 +50,7 @@ interface Props {
   onSend: (text: string) => Promise<boolean>;
 }
 
-export default function CoachPanel({ tactics, messages, loading, error, disabled, onSend }: Props) {
+export default function CoachPanel({ teamName, accent, tactics, messages, loading, error, disabled, onSend }: Props) {
   const [input, setInput] = useState("");
   const logEnd = useRef<HTMLDivElement>(null);
 
@@ -67,41 +67,32 @@ export default function CoachPanel({ tactics, messages, loading, error, disabled
   }
 
   return (
-    <div className={`${panel} flex h-full flex-col`}>
-      <div className="border-b border-white/10 p-4">
-        <div className="flex items-center gap-2">
-          <span className="text-2xl">🧠</span>
-          <div>
-            <div className="font-bold">Asisten Pelatih</div>
-            <div className="text-xs text-white/50">Taktik Garuda FC · ketik instruksimu</div>
-          </div>
+    <div className="flex h-full flex-col border border-line bg-panel/95">
+      <div className="border-b border-line">
+        <div className="flex items-stretch">
+          <div className="font-display bg-signal px-3 py-1.5 text-xs font-bold uppercase tracking-[0.2em] text-ink">Asisten pelatih</div>
+          <div className="font-display flex items-center px-3 text-sm font-semibold uppercase tracking-wide text-muted">{teamName}</div>
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-2 px-4 py-3">
           {TACTIC_KEYS.map((k) => (
-            <TacticBar key={k} k={k} value={tactics[k]} />
+            <TacticBar key={k} k={k} value={tactics[k]} accent={accent} />
           ))}
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 text-sm">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3 text-sm">
         {messages.length === 0 && (
-          <p className="text-white/40">
-            Contoh: &quot;Lawan capek, tekan mereka sekarang!&quot; atau &quot;Kita unggul, amankan hasil.&quot;
-          </p>
+          <p className="text-muted">Ketik instruksi seperti &quot;lawan mulai capek, tekan sekarang&quot; atau &quot;ganti nomor 9 dengan 7&quot;.</p>
         )}
         {messages.map((m) => (
           <div key={m.id} className={m.from === "pelatih" ? "flex justify-end" : ""}>
-            <div
-              className={`max-w-[90%] rounded-xl px-3 py-2 ${
-                m.from === "pelatih" ? "rounded-br-sm bg-emerald-600" : "rounded-bl-sm bg-white/10"
-              }`}
-            >
+            <div className={`max-w-[90%] px-3 py-2 ${m.from === "pelatih" ? "bg-paper text-ink" : "border-l-2 bg-ink"}`} style={m.from === "asisten" ? { borderLeftColor: accent } : undefined}>
               {m.text}
               {m.changes && m.changes.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {m.changes.map((c) => (
-                    <span key={c.key} className="rounded-md bg-black/30 px-1.5 py-0.5 text-[11px]">
-                      {TACTIC_INFO[c.key].label}: {levelOf(c.from)} → <b>{levelOf(c.to)}</b>
+                    <span key={c.key} className="bg-panel-2 px-1.5 py-0.5 text-[11px] text-muted">
+                      {TACTIC_INFO[c.key].label}: {levelOf(c.from)} → <b className="text-paper">{levelOf(c.to)}</b>
                     </span>
                   ))}
                 </div>
@@ -109,22 +100,22 @@ export default function CoachPanel({ tactics, messages, loading, error, disabled
             </div>
           </div>
         ))}
-        {loading && <div className="animate-pulse text-white/50">Asisten sedang mengatur taktik...</div>}
+        {loading && <div className="animate-pulse text-muted">Asisten mengatur taktik...</div>}
         <div ref={logEnd} />
       </div>
 
-      {error && <div className="mx-3 mb-2 rounded-lg bg-rose-500/20 px-3 py-2 text-xs text-rose-200">⚠️ {error}</div>}
+      {error && <div className="mx-3 mb-2 border-l-2 border-live bg-ink px-3 py-2 text-xs">{error}</div>}
 
-      <div className="flex flex-wrap gap-1.5 px-3">
-        {QUICK.map(([emoji, text]) => (
+      <div className="flex flex-wrap gap-1 px-3">
+        {QUICK.map(([label, text]) => (
           <button
-            key={text}
+            key={label}
             onClick={() => send(text)}
             disabled={loading || disabled}
             title={text}
-            className="rounded-lg bg-white/10 px-2 py-1 text-xs hover:bg-white/20 disabled:opacity-40"
+            className="font-display border border-line px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-muted hover:border-muted hover:text-paper disabled:opacity-40"
           >
-            {emoji} {text.split(",")[0].replace("!", "")}
+            {label}
           </button>
         ))}
       </div>
@@ -142,12 +133,9 @@ export default function CoachPanel({ tactics, messages, loading, error, disabled
           maxLength={200}
           disabled={loading || disabled}
           placeholder={disabled ? "Pertandingan selesai" : "Instruksi untuk tim..."}
-          className="min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none placeholder:text-white/30 focus:border-emerald-400"
+          className="min-w-0 flex-1 border border-line bg-ink px-3 py-2 text-sm outline-none placeholder:text-muted focus:border-signal"
         />
-        <button
-          disabled={loading || disabled || !input.trim()}
-          className="rounded-xl bg-emerald-500 px-4 text-sm font-bold hover:bg-emerald-400 disabled:opacity-40"
-        >
+        <button disabled={loading || disabled || !input.trim()} className="font-display bg-signal px-4 text-sm font-bold uppercase text-ink disabled:opacity-40">
           Kirim
         </button>
       </form>

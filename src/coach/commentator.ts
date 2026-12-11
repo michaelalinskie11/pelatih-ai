@@ -11,6 +11,8 @@ export interface GoalInfo {
   scorerTeam: string;
   concedingTeam: string;
   scorerNumber: number;
+  /** Nama pemain (fiktif, dari data tim). Komentator boleh menyebutnya. */
+  scorerName?: string;
   ownGoal: boolean;
   minute: number;
   score: string;
@@ -26,13 +28,13 @@ export async function goalCommentary(g: GoalInfo): Promise<string> {
   const provider = getProvider();
   const fact = g.ownGoal
     ? `Gol bunuh diri pemain ${g.concedingTeam} pada menit ${g.minute}, menguntungkan ${g.scorerTeam}. Skor sekarang ${g.score}.`
-    : `Pemain nomor ${g.scorerNumber} ${g.scorerTeam} mencetak gol ke gawang ${g.concedingTeam} pada menit ${g.minute}. Skor sekarang ${g.score}.`;
+    : `${g.scorerName ? `${g.scorerName} (nomor ${g.scorerNumber})` : `Pemain nomor ${g.scorerNumber}`} dari ${g.scorerTeam} mencetak gol ke gawang ${g.concedingTeam} pada menit ${g.minute}. Skor sekarang ${g.score}.`;
   const raw = await provider.chat(
     [
       {
         role: "system",
         content:
-          "Kamu komentator futsal Indonesia yang heboh dan lucu, seperti komentator TV. Tulis SATU atau DUA kalimat pendek reaksi atas gol berdasarkan fakta yang diberikan. Jangan mengarang nama pemain, jangan mengarang kejadian lain. Hanya teks komentar, tanpa tanda kutip.",
+          "Kamu komentator futsal Indonesia yang heboh dan lucu, seperti komentator TV. Tulis SATU atau DUA kalimat pendek reaksi atas gol berdasarkan fakta yang diberikan. Sebut nama pemain persis seperti yang diberikan, jangan mengarang nama atau kejadian lain, jangan menyingkat nama tim. Hanya teks komentar, tanpa tanda kutip, tanpa emoji.",
       },
       { role: "user", content: fact },
     ],

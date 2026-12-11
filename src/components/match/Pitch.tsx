@@ -35,7 +35,7 @@ function Goal({ side }: { side: 1 | -1 }) {
   );
 }
 
-export default function Pitch() {
+export default function Pitch({ grass = ["#3f9b4a", "#47a853"] }: { grass?: [string, string] }) {
   const stripeW = FIELD_LENGTH / STRIPES;
   return (
     <group>
@@ -43,7 +43,7 @@ export default function Pitch() {
       {Array.from({ length: STRIPES }, (_, i) => (
         <mesh key={i} position={[-HALF_LENGTH + stripeW * (i + 0.5), 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[stripeW, FIELD_WIDTH]} />
-          <meshStandardMaterial color={i % 2 ? "#3f9b4a" : "#47a853"} roughness={0.95} />
+          <meshStandardMaterial color={i % 2 ? grass[0] : grass[1]} roughness={0.95} />
         </mesh>
       ))}
       {/* Area di luar garis (sampai pagar) */}

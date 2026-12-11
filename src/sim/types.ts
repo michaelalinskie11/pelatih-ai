@@ -25,11 +25,38 @@ export interface Tactics {
   directness: number;
 }
 
+export type Foot = "kanan" | "kiri";
+
+/** Atribut pemain 40..99 yang memengaruhi simulasi. 70 = rata-rata. */
+export interface Attributes {
+  pace: number;
+  shooting: number;
+  passing: number;
+  stamina: number;
+  keeping: number;
+}
+
+/** Data satu pemain yang diturunkan ke lapangan (dari menu skuad). */
+export interface PlayerInput {
+  id: string;
+  name: string;
+  number: number;
+  foot: Foot;
+  attrs: Attributes;
+}
+
+export const AVERAGE_ATTRS: Attributes = { pace: 70, shooting: 70, passing: 70, stamina: 70, keeping: 70 };
+
 export interface Player {
   id: string;
   team: TeamId;
   role: Role;
   number: number;
+  name: string;
+  foot: Foot;
+  attrs: Attributes;
+  /** Tendangan terakhir (untuk animasi kaki kiri/kanan di tampilan). */
+  lastKick: { t: number; foot: Foot; power: number } | null;
   /** Posisi dasar formasi (koordinat ternormalisasi: x 0 = gawang sendiri .. 1 = gawang lawan, y -1..1). */
   base: Vec;
   pos: Vec;
@@ -55,7 +82,7 @@ export interface Ball {
   lastTouch: string | null;
 }
 
-export type MatchEventType = "kickoff" | "pass" | "shot" | "goal" | "steal" | "save";
+export type MatchEventType = "kickoff" | "pass" | "shot" | "goal" | "steal" | "save" | "sub";
 
 export interface MatchEvent {
   t: number;
@@ -81,6 +108,8 @@ export type Phase = "play" | "goal" | "fulltime";
 export interface MatchState {
   /** Waktu pertandingan berjalan (detik simulasi). */
   t: number;
+  /** Lama pertandingan (detik simulasi; pada kecepatan 1x = detik nyata). */
+  duration: number;
   phase: Phase;
   /** Detik tersisa sebelum kickoff ulang setelah gol. */
   phaseTimer: number;

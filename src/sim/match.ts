@@ -22,15 +22,28 @@ import {
   TIRED_SPEED_FACTOR,
   WALL_BOUNCE,
 } from "./constants";
+import { keeperCatchBonus, keeperReachBonus, paceFactor, staminaDrainFactor } from "./attributes";
 import { attackDir, dribbleIntent, offBallIntent, onBallDecision, toWorld, type KickIntent } from "./brain";
 import { random } from "./rng";
-import type { MatchEventType, MatchState, Player, Role, Tactics, TeamId, TeamStats, Vec } from "./types";
+import {
+  AVERAGE_ATTRS,
+  type Foot,
+  type MatchEventType,
+  type MatchState,
+  type Player,
+  type PlayerInput,
+  type Role,
+  type Tactics,
+  type TeamId,
+  type TeamStats,
+  type Vec,
+} from "./types";
 import { add, clamp, dist, len, limit, norm, scale, sub, v } from "./vec";
 
 export const DEFAULT_TACTICS: Tactics = { defensiveLine: 0.5, pressing: 0.5, width: 0.5, directness: 0.5 };
 
-/** Formasi futsal 1-2-1-1 (koordinat ternormalisasi). */
-const FORMATION: { role: Role; number: number; base: Vec }[] = [
+/** Formasi futsal 1-2-1-1 (koordinat ternormalisasi). Urutan slot = urutan susunan pemain. */
+export const FORMATION: { role: Role; number: number; base: Vec }[] = [
   { role: "GK", number: 1, base: v(0.03, 0) },
   { role: "DEF", number: 2, base: v(0.24, -0.45) },
   { role: "DEF", number: 3, base: v(0.24, 0.45) },
@@ -40,27 +53,50 @@ const FORMATION: { role: Role; number: number; base: Vec }[] = [
 
 const emptyStats = (): TeamStats => ({ goals: 0, shots: 0, passes: 0, steals: 0, saves: 0, possession: 0 });
 
-export function createMatch(seed = 1, tactics?: Partial<Record<TeamId, Tactics>>): MatchState {
+/** Pemain generik beratribut rata-rata (dipakai skrip uji & jika susunan tidak diberikan). */
+const genericLineup = (): PlayerInput[] =>
+  FORMATION.map((f) => ({ id: `generik-${f.number}`, name: `Pemain ${f.number}`, number: f.number, foot: "kanan", attrs: { ...AVERAGE_ATTRS } }));
+
+export interface MatchOptions {
+  tactics?: Partial<Record<TeamId, Tactics>>;
+  /** 5 pemain per tim, urut sesuai slot FORMATION: kiper, bek kiri, bek kanan, gelandang, penyerang. */
+  lineups?: Partial<Record<TeamId, PlayerInput[]>>;
+  /** Lama pertandingan dalam detik simulasi (bawaan MATCH_DURATION). */
+  duration?: number;
+}
+
+function makePlayer(team: TeamId, slot: (typeof FORMATION)[number], input: PlayerInput): Player {
+  return {
+    id: `${team}-${input.number}`,
+    team,
+    role: slot.role,
+    number: input.number,
+    name: input.name,
+    foot: input.foot,
+    attrs: { ...input.attrs },
+    lastKick: null,
+    base: slot.base,
+    pos: v(0, 0),
+    vel: v(0, 0),
+    facing: 0,
+    cooldown: 0,
+    thinkTimer: 0,
+    stamina: 1,
+  };
+}
+
+export function createMatch(seed = 1, options: MatchOptions | Partial<Record<TeamId, Tactics>> = {}): MatchState {
+  // Kompatibel dengan pemanggilan lama: createMatch(seed, { home: taktik, away: taktik }).
+  const opts: MatchOptions = "home" in options || "away" in options ? { tactics: options as Partial<Record<TeamId, Tactics>> } : (options as MatchOptions);
   const players: Player[] = [];
   for (const team of ["home", "away"] as TeamId[]) {
-    for (const f of FORMATION) {
-      players.push({
-        id: `${team}-${f.number}`,
-        team,
-        role: f.role,
-        number: f.number,
-        base: f.base,
-        pos: v(0, 0),
-        vel: v(0, 0),
-        facing: 0,
-        cooldown: 0,
-        thinkTimer: 0,
-        stamina: 1,
-      });
-    }
+    const lineup = opts.lineups?.[team] ?? genericLineup();
+    FORMATION.forEach((slot, i) => players.push(makePlayer(team, slot, lineup[i] ?? genericLineup()[i])));
   }
+  const tactics = opts.tactics;
   const state: MatchState = {
     t: 0,
+    duration: opts.duration ?? MATCH_DURATION,
     phase: "play",
     phaseTimer: 0,
     players,
@@ -101,8 +137,8 @@ function resetKickoff(s: MatchState) {
 // ---------------------------------------------------------------------------
 
 function movePlayer(p: Player, target: Vec, requestedSpeed: number, s: MatchState) {
-  // Pemain lelah tidak bisa berlari secepat biasanya.
-  const maxSpeed = requestedSpeed * (TIRED_SPEED_FACTOR + (1 - TIRED_SPEED_FACTOR) * p.stamina);
+  // Pemain cepat berlari lebih kencang; pemain lelah tidak bisa berlari secepat biasanya.
+  const maxSpeed = requestedSpeed * paceFactor(p.attrs) * (TIRED_SPEED_FACTOR + (1 - TIRED_SPEED_FACTOR) * p.stamina);
   const toTarget = sub(target, p.pos);
   const d = len(toTarget);
   // Melambat saat hampir sampai (arrive).
@@ -126,7 +162,7 @@ function movePlayer(p: Player, target: Vec, requestedSpeed: number, s: MatchStat
 
   // Stamina: sprint menguras, jogging memulihkan. Kiper tidak terpengaruh.
   if (p.role !== "GK") {
-    if (speedNow > SPRINT_THRESHOLD) p.stamina -= (speedNow - SPRINT_THRESHOLD) * STAMINA_DRAIN * DT;
+    if (speedNow > SPRINT_THRESHOLD) p.stamina -= (speedNow - SPRINT_THRESHOLD) * STAMINA_DRAIN * staminaDrainFactor(p.attrs) * DT;
     else if (speedNow < SPRINT_THRESHOLD * 0.7) p.stamina += STAMINA_RECOVERY * DT;
     p.stamina = clamp(p.stamina, 0, 1);
   }
@@ -149,7 +185,23 @@ function separatePlayers(s: MatchState) {
   }
 }
 
+/**
+ * Kaki mana yang menendang? Lurus ke depan = kaki terkuat. Bola diarahkan jauh ke sisi
+ * kanan badan = kaki kanan, ke sisi kiri = kaki kiri (seperti pemain sungguhan).
+ * Catatan arah: di 3D, sumbu y simulasi menjadi sumbu z, sehingga sudut positif = sisi kanan pemain.
+ */
+export function chooseFoot(p: Player, dir: Vec): Foot {
+  let diff = Math.atan2(dir.y, dir.x) - p.facing;
+  diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+  // Hanya bola yang jelas ke sisi kaki lemah (> ~50°) ditendang dengan kaki lemah.
+  if (Math.abs(diff) < 0.9) return p.foot;
+  return diff > 0 ? "kanan" : "kiri";
+}
+
 function kick(s: MatchState, p: Player, intent: KickIntent) {
+  p.lastKick = { t: s.t, foot: chooseFoot(p, intent.dir), power: intent.kind === "shot" ? 1 : Math.min(1, intent.speed / 17) };
+  // Pemain berputar menghadap arah tendangan.
+  p.facing = Math.atan2(intent.dir.y, intent.dir.x);
   s.ball.owner = null;
   s.ball.lastTouch = p.id;
   s.ball.vel = scale(intent.dir, intent.speed);
@@ -202,12 +254,12 @@ function updateBallControl(s: MatchState) {
   let bestD = Infinity;
   for (const p of s.players) {
     if (p.cooldown > 0) continue;
-    const reach = p.role === "GK" ? CONTROL_RADIUS + 0.35 : CONTROL_RADIUS;
+    const reach = p.role === "GK" ? CONTROL_RADIUS + 0.35 + keeperReachBonus(p.attrs) : CONTROL_RADIUS;
     const d = dist(p.pos, ball.pos);
     if (d > reach) continue;
     if (speed > MAX_CONTROL_SPEED) {
       // Bola terlalu kencang: pemain biasa jarang bisa mengontrol, kiper kadang gagal menangkap.
-      const catchChance = p.role === "GK" ? 0.55 : 0.12;
+      const catchChance = p.role === "GK" ? 0.55 + keeperCatchBonus(p.attrs) : 0.12;
       if (random(s) > catchChance) {
         // Gagal: bola memantul dari badan, sedikit berbelok dan melambat.
         if (p.role === "GK") {
@@ -292,7 +344,7 @@ export function step(s: MatchState) {
   }
 
   s.t += DT;
-  if (s.t >= MATCH_DURATION) {
+  if (s.t >= s.duration) {
     s.phase = "fulltime";
     return;
   }
@@ -332,12 +384,34 @@ export function step(s: MatchState) {
   if (team) s.stats[team].possession += DT;
 }
 
+/**
+ * Ganti pemain: pemain cadangan masuk menggantikan `outId` di slot (posisi formasi) yang sama,
+ * masuk dari garis tengah dengan stamina penuh. Mengembalikan false jika tidak bisa.
+ */
+export function substitute(s: MatchState, outId: string, incoming: PlayerInput): boolean {
+  const idx = s.players.findIndex((p) => p.id === outId);
+  if (idx === -1 || s.phase === "fulltime") return false;
+  const out = s.players[idx];
+  const newId = `${out.team}-${incoming.number}`;
+  if (s.players.some((p) => p.id === newId)) return false;
+
+  const slot = FORMATION.find((f) => f.base === out.base) ?? FORMATION[idx % FORMATION.length];
+  const player = makePlayer(out.team, slot, incoming);
+  player.pos = v(0, Math.sign(out.pos.y || 1) * (HALF_WIDTH - PLAYER_RADIUS));
+  player.cooldown = 0.5;
+  s.players[idx] = player;
+
+  if (s.ball.owner === out.id) s.ball.owner = null;
+  if (s.ball.lastTouch === out.id) s.ball.lastTouch = null;
+  log(s, "sub", out.team, player.id, out.id);
+  return true;
+}
+
 /** Jalankan pertandingan sampai selesai tanpa tampilan (untuk pengujian & statistik). */
-export function simulateFull(seed: number, tactics?: Partial<Record<TeamId, Tactics>>): MatchState {
-  const s = createMatch(seed, tactics);
+export function simulateFull(seed: number, options?: MatchOptions | Partial<Record<TeamId, Tactics>>): MatchState {
+  const s = createMatch(seed, options);
   while (s.phase !== "fulltime") step(s);
   return s;
 }
 
-export const minuteOf = (t: number, displayMinutes: number) => Math.floor((t / MATCH_DURATION) * displayMinutes);
 export { attackDir };

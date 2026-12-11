@@ -4,7 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { type RefObject, useEffect, useMemo, useRef } from "react";
 import { CanvasTexture, Color, type InstancedMesh, Object3D, SRGBColorSpace } from "three";
 import { GOAL_HALF, HALF_LENGTH, HALF_WIDTH } from "@/sim/constants";
-import { TEAMS } from "./teams";
+import type { StadiumPreset } from "@/game/setup";
 import { Block, Cyl } from "./parts";
 
 // Stadion: pagar papan iklan (bola memantul di sini), tribun, penonton, lampu.
@@ -21,9 +21,9 @@ function useBoardTexture() {
     const g = c.getContext("2d")!;
     const ads = [
       ["PELATIH AI", "#ffd23f", "#1d1d3a"],
-      [TEAMS.home.name.toUpperCase(), "#ffffff", TEAMS.home.primary],
-      ["AYO OLAHRAGA!", "#1d1d3a", "#7cf29a"],
-      [TEAMS.away.name.toUpperCase(), "#ffffff", TEAMS.away.primary],
+      ["LIGA JAJANAN", "#1d1d3a", "#ffffff"],
+      ["AYO OLAHRAGA", "#1d1d3a", "#7cf29a"],
+      ["FUTSAL 5 LAWAN 5", "#ffffff", "#c9302c"],
     ];
     const w = c.width / ads.length;
     ads.forEach(([text, fg, bg], i) => {
@@ -121,7 +121,21 @@ function standSeats(cx: number, cz: number, length: number, rotY: number): Seat[
   return seats;
 }
 
-function StandBlocks({ cx, cz, length, rotY, roof }: { cx: number; cz: number; length: number; rotY: number; roof: boolean }) {
+function StandBlocks({
+  cx,
+  cz,
+  length,
+  rotY,
+  roof,
+  colors,
+}: {
+  cx: number;
+  cz: number;
+  length: number;
+  rotY: number;
+  roof: boolean;
+  colors: [string, string];
+}) {
   return (
     <group position={[cx, 0, cz]} rotation={[0, rotY + Math.PI, 0]}>
       {Array.from({ length: TIERS }, (_, tier) => (
@@ -129,7 +143,7 @@ function StandBlocks({ cx, cz, length, rotY, roof }: { cx: number; cz: number; l
           key={tier}
           size={[length + 1, 0.55 + tier * TIER_STEP_H, TIER_STEP_D]}
           position={[0, (0.55 + tier * TIER_STEP_H) / 2, tier * TIER_STEP_D]}
-          color={tier % 2 ? "#4a4f63" : "#565c73"}
+          color={tier % 2 ? colors[0] : colors[1]}
         />
       ))}
       {/* Atap tribun (hanya di tribun seberang kamera agar tidak menghalangi pandangan) */}
@@ -148,25 +162,29 @@ const STANDS = [
 ];
 
 /** Ribuan penonton dalam satu InstancedMesh: digambar sekaligus, tetap ringan. */
-function Crowd({ hypeRef }: { hypeRef: RefObject<number> }) {
+function Crowd({ hypeRef, density, teamColors }: { hypeRef: RefObject<number>; density: number; teamColors: [string, string] }) {
   const mesh = useRef<InstancedMesh>(null);
-  const seats = useMemo(() => STANDS.flatMap((s) => standSeats(s.cx, s.cz, s.length, s.rotY)), []);
+  // Kepadatan penonton: ambil sebagian kursi secara merata (pola tetap, tidak acak).
+  const seats = useMemo(
+    () => STANDS.flatMap((s) => standSeats(s.cx, s.cz, s.length, s.rotY)).filter((_, i) => ((i * 37) % 100) / 100 < density),
+    [density],
+  );
   const dummy = useMemo(() => new Object3D(), []);
 
   useEffect(() => {
     const m = mesh.current;
     if (!m) return;
-    const palette = [TEAMS.home.primary, TEAMS.away.primary, "#f2f2f2", "#ffd23f", "#2b2b2b"];
+    const palette = [teamColors[0], teamColors[1], "#f2f2f2", "#ffd23f", "#2b2b2b"];
     const color = new Color();
     seats.forEach((seat, i) => {
-      // Penonton di sisi kiri lebih banyak mendukung Garuda (merah), sisi kanan Rajawali (biru).
+      // Penonton di sisi kiri lebih banyak mendukung tim tuan rumah, sisi kanan tim tamu.
       const fan = seat.x < -2 ? 0 : seat.x > 2 ? 1 : Math.floor(seat.phase) % 2;
       const pick = (i * 7) % 10 < 6 ? fan : 2 + ((i * 3) % 3);
       color.set(palette[pick]);
       m.setColorAt(i, color);
     });
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
-  }, [seats]);
+  }, [seats, teamColors]);
 
   useFrame(({ clock }, dt) => {
     const m = mesh.current;
@@ -205,24 +223,53 @@ function FloodlightTower({ x, z }: { x: number; z: number }) {
   );
 }
 
-export default function Stadium({ hypeRef }: { hypeRef: RefObject<number> }) {
+/** Atap & dinding arena tertutup, dengan deretan lampu di plafon. */
+function IndoorShell() {
+  const w = HALF_LENGTH * 2 + 20;
+  const d = HALF_WIDTH * 2 + 20;
+  return (
+    <group>
+      <Block size={[w, 0.4, d]} position={[0, 15, 0]} color="#22252c" castShadow={false} />
+      {/* Dinding hanya di sisi seberang; sisi kamera TV (+z) dibiarkan terbuka agar tidak menghalangi. */}
+      <Block size={[w, 15, 0.4]} position={[0, 7.5, -d / 2]} color="#2a2e36" castShadow={false} />
+      {[-1, 1].map((s) => (
+        <Block key={`x${s}`} size={[0.4, 15, d]} position={[(s * w) / 2, 7.5, 0]} color="#2a2e36" castShadow={false} />
+      ))}
+      {[-12, -4, 4, 12].map((x) =>
+        [-6, 6].map((z) => (
+          <Block key={`${x}${z}`} size={[5, 0.15, 0.8]} position={[x, 14.7, z]} color="#ffffff" emissive="#ffffff" emissiveIntensity={2} castShadow={false} />
+        )),
+      )}
+    </group>
+  );
+}
+
+interface StadiumProps {
+  hypeRef: RefObject<number>;
+  preset: StadiumPreset;
+  /** Warna jersey tuan rumah & tamu (untuk atribut penonton). */
+  teamColors?: [string, string];
+}
+
+export default function Stadium({ hypeRef, preset, teamColors = ["#e63946", "#2f6fdf"] }: StadiumProps) {
   const cornerX = HALF_LENGTH + 8;
   const cornerZ = HALF_WIDTH + 8;
   return (
     <group>
       <Boards />
       {STANDS.map((s, i) => (
-        <StandBlocks key={i} {...s} />
+        <StandBlocks key={i} {...s} roof={s.roof && !preset.indoor} colors={preset.standColor} />
       ))}
-      <Crowd hypeRef={hypeRef} />
-      {[
-        [cornerX, cornerZ],
-        [-cornerX, cornerZ],
-        [cornerX, -cornerZ],
-        [-cornerX, -cornerZ],
-      ].map(([x, z]) => (
-        <FloodlightTower key={`${x}${z}`} x={x} z={z} />
-      ))}
+      {/* key: jumlah kursi berbeda per stadion, InstancedMesh perlu dibuat ulang */}
+      <Crowd key={preset.id} hypeRef={hypeRef} density={preset.crowd} teamColors={teamColors} />
+      {preset.floodlights &&
+        [
+          [cornerX, cornerZ],
+          [-cornerX, cornerZ],
+          [cornerX, -cornerZ],
+          [-cornerX, -cornerZ],
+        ].map(([x, z]) => <FloodlightTower key={`${x}${z}`} x={x} z={z} />)}
+      {preset.indoor && <IndoorShell />}
       {/* Tanah di luar stadion */}
       <mesh position={[0, -0.05, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[200, 200]} />

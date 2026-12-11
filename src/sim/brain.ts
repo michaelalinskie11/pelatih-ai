@@ -14,6 +14,7 @@ import {
   PLAYER_MAX_SPEED,
   SHOT_SPEED,
 } from "./constants";
+import { passErrorFactor, shotErrorFactor, shotPowerFactor } from "./attributes";
 import { random, randRange } from "./rng";
 import type { MatchState, Player, TeamId, Vec } from "./types";
 import { add, clamp, dist, distToSegment, fromAngle, norm, scale, sub, v } from "./vec";
@@ -190,11 +191,11 @@ export function onBallDecision(s: MatchState, p: Player): KickIntent | null {
     if (random(s) < chance) {
       const aimY = randRange(s, -GOAL_HALF * 0.8, GOAL_HALF * 0.8);
       const aim = v(goal.x, aimY);
-      // Makin jauh, makin tidak akurat.
-      const error = (random(s) - 0.5) * (0.06 + toGoal * 0.012);
+      // Makin jauh, makin tidak akurat; penembak hebat lebih akurat dan lebih keras.
+      const error = (random(s) - 0.5) * (0.06 + toGoal * 0.012) * shotErrorFactor(p.attrs);
       const base = sub(aim, p.pos);
       const angle = Math.atan2(base.y, base.x) + error;
-      return { kind: "shot", dir: fromAngle(angle), speed: SHOT_SPEED * randRange(s, 0.85, 1.05) };
+      return { kind: "shot", dir: fromAngle(angle), speed: SHOT_SPEED * shotPowerFactor(p.attrs) * randRange(s, 0.85, 1.05) };
     }
   }
 
@@ -214,7 +215,7 @@ export function onBallDecision(s: MatchState, p: Player): KickIntent | null {
     const lead = add(best.r.pos, scale(best.r.vel, 0.4));
     const d = dist(p.pos, lead);
     const speed = clamp(PASS_SPEED_MIN + d * 0.45, PASS_SPEED_MIN, PASS_SPEED_MAX);
-    const error = (random(s) - 0.5) * 0.08;
+    const error = (random(s) - 0.5) * 0.08 * passErrorFactor(p.attrs);
     const base = sub(lead, p.pos);
     return {
       kind: "pass",

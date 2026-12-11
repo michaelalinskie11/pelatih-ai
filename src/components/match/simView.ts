@@ -1,6 +1,6 @@
 import { DT } from "@/sim/constants";
-import { createMatch, step } from "@/sim/match";
-import type { MatchEvent, MatchState, Tactics, TeamId, Vec } from "@/sim/types";
+import { createMatch, type MatchOptions, step, substitute } from "@/sim/match";
+import type { Foot, MatchEvent, MatchState, PlayerInput, Tactics, TeamId, Vec } from "@/sim/types";
 
 /**
  * Jembatan simulasi → tampilan.
@@ -14,8 +14,8 @@ export class SimView {
   private alpha = 1;
   private eventCursor = 0;
 
-  constructor(seed: number, tactics?: Partial<Record<TeamId, Tactics>>) {
-    this.state = createMatch(seed, tactics);
+  constructor(seed: number, options?: MatchOptions | Partial<Record<TeamId, Tactics>>) {
+    this.state = createMatch(seed, options);
     this.prev = new Float32Array(this.state.players.length * 2 + 2);
     this.snapshot();
   }
@@ -79,6 +79,25 @@ export class SimView {
   }
   ballVel(): Vec {
     return this.state.ball.vel;
+  }
+
+  /** Info tendangan terakhir pemain ke-i, untuk animasi kaki kiri/kanan. */
+  kickOf(i: number): { since: number; foot: Foot; power: number } {
+    const k = this.state.players[i].lastKick;
+    return k ? { since: this.state.t - k.t, foot: k.foot, power: k.power } : { since: Infinity, foot: "kanan", power: 0 };
+  }
+
+  /** Ganti pemain di tengah laga. Posisi interpolasi pemain baru di-reset agar tidak "meluncur". */
+  substitute(outId: string, incoming: PlayerInput): boolean {
+    const ok = substitute(this.state, outId, incoming);
+    if (ok) this.snapshot();
+    return ok;
+  }
+
+  /** Atur stamina satu pemain (pemain cadangan masuk dengan stamina sisa di bangku). */
+  setStamina(playerId: string, stamina: number) {
+    const p = this.state.players.find((x) => x.id === playerId);
+    if (p) p.stamina = Math.max(0, Math.min(1, stamina));
   }
 
   /** Ganti taktik satu tim di tengah pertandingan (dipakai Asisten Pelatih). */

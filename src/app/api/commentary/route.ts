@@ -33,6 +33,7 @@ export async function POST(request: Request) {
         scorerTeam: str(body.scorerTeam, 40),
         concedingTeam: str(body.concedingTeam, 40),
         scorerNumber: num(body.scorerNumber, 99),
+        scorerName: str(body.scorerName, 40),
         ownGoal: body.ownGoal === true,
         minute: num(body.minute, 40),
         score: str(body.score, 20),

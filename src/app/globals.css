@@ -1,26 +1,73 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/*
+ * Bahasa visual: grafis siaran TV olahraga.
+ * Huruf tegak ramping, bentuk miring yang tegas, sudut tajam, garis aksen warna tim.
+ */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-ink: #0a0f1a;
+  --color-panel: #111827;
+  --color-panel-2: #182235;
+  --color-line: #26324a;
+  --color-muted: #8b97ad;
+  --color-paper: #f3f5f9;
+  /* Kuning siaran: dipakai hemat, hanya untuk hal yang perlu menonjol. */
+  --color-signal: #ffd21f;
+  --color-live: #e5312b;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-family: var(--font-body), system-ui, sans-serif;
+}
+
+.font-display {
+  font-family: var(--font-display), "Arial Narrow", sans-serif;
+  letter-spacing: 0.01em;
+}
+
+/* Potongan miring khas grafis TV (jajaran genjang). */
+.cut-right {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+}
+.cut-left {
+  clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%);
+}
+.cut-both {
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+}
+
+/* Garis tipis bertekstur untuk latar menu (seperti layar studio). */
+.scanlines {
+  background-image: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 4px);
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(-18px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+.animate-slide-in {
+  animation: slide-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes wipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.animate-wipe {
+  animation: wipe 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
