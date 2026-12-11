@@ -1,5 +1,6 @@
 "use client";
 
+import { OPPONENT_STYLES } from "@/coach/tactics";
 import { DISPLAY_MINUTES, MATCH_DURATION } from "@/sim/constants";
 import type { MatchEvent, TeamId } from "@/sim/types";
 import type { CameraMode, Controls, HudData } from "./MatchScene";
@@ -67,9 +68,24 @@ interface Props {
   onNewMatch: () => void;
   showStats: boolean;
   setShowStats: (v: boolean) => void;
+  opponentId: string;
+  onOpponentChange: (id: string) => void;
+  commentary: { text: string; team: TeamId } | null;
+  analysis: { text: string; source: "ai" | "kode" } | null;
 }
 
-export default function Hud({ hud, controls, setControls, onNewMatch, showStats, setShowStats }: Props) {
+export default function Hud({
+  hud,
+  controls,
+  setControls,
+  onNewMatch,
+  showStats,
+  setShowStats,
+  opponentId,
+  onOpponentChange,
+  commentary,
+  analysis,
+}: Props) {
   if (!hud) return null;
   const { stats } = hud;
   const totalPoss = stats.home.possession + stats.away.possession || 1;
@@ -116,6 +132,24 @@ export default function Hud({ hud, controls, setControls, onNewMatch, showStats,
             <div className="mt-2 text-4xl font-black">
               {TEAMS.home.name} {hud.score.home} - {hud.score.away} {TEAMS.away.name}
             </div>
+            <div className="mx-auto mt-5 max-w-xl rounded-xl bg-white/5 p-4 text-left text-sm leading-relaxed">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span className="font-bold text-emerald-300">🧠 Analisis Asisten Pelatih</span>
+                {analysis && (
+                  <span
+                    className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-[11px] text-emerald-200"
+                    title="Angka, skor, dan hasil laga dalam analisis sudah dicocokkan dengan statistik. Tafsiran AI tetap bisa keliru."
+                  >
+                    ✔ Angka & skor dicek{analysis.source === "kode" ? " · disusun otomatis" : ""}
+                  </span>
+                )}
+              </div>
+              {analysis ? (
+                <p className="whitespace-pre-line text-white/90">{analysis.text}</p>
+              ) : (
+                <p className="animate-pulse text-white/50">Asisten sedang menganalisis pertandingan...</p>
+              )}
+            </div>
             <button onClick={onNewMatch} className="mt-6 rounded-xl bg-emerald-500 px-6 py-3 font-bold hover:bg-emerald-400">
               ⚽ Pertandingan Baru
             </button>
@@ -140,9 +174,23 @@ export default function Hud({ hud, controls, setControls, onNewMatch, showStats,
           ))}
       </div>
 
+      {/* Komentator AI */}
+      {commentary && hud.phase !== "fulltime" && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-24 flex justify-center px-4">
+          <div
+            key={commentary.text}
+            className={`${panel} max-w-xl border-l-4 px-4 py-2.5 text-sm`}
+            style={{ borderLeftColor: TEAMS[commentary.team].primary }}
+          >
+            <span className="mr-1 font-bold text-amber-300">🎙️ Komentator:</span>
+            {commentary.text}
+          </div>
+        </div>
+      )}
+
       {/* Statistik */}
       {showStats && (
-        <div className={`${panel} absolute right-4 top-4 w-64 space-y-3 p-4`}>
+        <div className={`${panel} absolute bottom-24 left-4 w-64 space-y-3 p-4`}>
           <div className="flex justify-between text-xs font-bold uppercase tracking-wider text-white/60">
             <span>{TEAMS.home.short}</span>
             <span>Statistik</span>
@@ -153,6 +201,11 @@ export default function Hud({ hud, controls, setControls, onNewMatch, showStats,
           <StatRow label="Umpan" home={stats.home.passes} away={stats.away.passes} />
           <StatRow label="Rebutan" home={stats.home.steals} away={stats.away.steals} />
           <StatRow label="Penyelamatan" home={stats.home.saves} away={stats.away.saves} />
+          <StatRow
+            label="Stamina"
+            home={`${Math.round(hud.stamina.home * 100)}%`}
+            away={`${Math.round(hud.stamina.away * 100)}%`}
+          />
         </div>
       )}
 
@@ -190,6 +243,20 @@ export default function Hud({ hud, controls, setControls, onNewMatch, showStats,
           <button onClick={() => setShowStats(!showStats)} className="rounded-xl bg-white/10 px-3 py-2 hover:bg-white/20">
             📊 Statistik
           </button>
+          <label className="flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5" title="Gaya main Rajawali FC (memulai laga baru)">
+            <span className="text-white/60">Lawan:</span>
+            <select
+              value={opponentId}
+              onChange={(e) => onOpponentChange(e.target.value)}
+              className="cursor-pointer bg-transparent font-bold outline-none [&>option]:bg-slate-900"
+            >
+              {OPPONENT_STYLES.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.emoji} {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <button onClick={onNewMatch} className="rounded-xl bg-white/10 px-3 py-2 hover:bg-white/20">
             🔄 Laga Baru
           </button>

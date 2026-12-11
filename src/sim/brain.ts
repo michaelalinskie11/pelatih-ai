@@ -70,8 +70,9 @@ export function formationSpot(s: MatchState, p: Player, attacking: boolean): Vec
   x += (t.defensiveLine - 0.5) * (p.role === "FWD" ? 0.12 : 0.28);
   if (attacking) x += p.role === "DEF" ? 0.06 : 0.12;
 
-  // Lebar formasi + sedikit condong ke sisi bola.
-  const widthScale = 0.55 + t.width * 0.9;
+  // Lebar formasi hanya berlaku saat menguasai bola ("melebar saat menyerang, rapat saat bertahan").
+  // Tanpa bola, semua tim kembali ke bentuk kompak yang sama.
+  const widthScale = attacking ? 0.55 + t.width * 0.9 : 0.8;
   const y = p.base.y * widthScale + ball.y * 0.3;
 
   return toWorld(p.team, v(clamp(x, 0.08, 0.93), clamp(y, -0.9, 0.9)));

@@ -40,6 +40,8 @@ export interface Player {
   cooldown: number;
   /** Detik tersisa sebelum mengambil keputusan berikutnya saat menguasai bola. */
   thinkTimer: number;
+  /** Stamina 0..1: berkurang saat sprint, pulih saat jogging. Stamina rendah = lebih lambat. */
+  stamina: number;
 }
 
 export interface Ball {

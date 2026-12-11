@@ -15,7 +15,11 @@ import {
   MAX_CONTROL_SPEED,
   PLAYER_ACCEL,
   PLAYER_RADIUS,
+  SPRINT_THRESHOLD,
+  STAMINA_DRAIN,
+  STAMINA_RECOVERY,
   STEAL_RATE,
+  TIRED_SPEED_FACTOR,
   WALL_BOUNCE,
 } from "./constants";
 import { attackDir, dribbleIntent, offBallIntent, onBallDecision, toWorld, type KickIntent } from "./brain";
@@ -51,6 +55,7 @@ export function createMatch(seed = 1, tactics?: Partial<Record<TeamId, Tactics>>
         facing: 0,
         cooldown: 0,
         thinkTimer: 0,
+        stamina: 1,
       });
     }
   }
@@ -95,7 +100,9 @@ function resetKickoff(s: MatchState) {
 
 // ---------------------------------------------------------------------------
 
-function movePlayer(p: Player, target: Vec, maxSpeed: number, s: MatchState) {
+function movePlayer(p: Player, target: Vec, requestedSpeed: number, s: MatchState) {
+  // Pemain lelah tidak bisa berlari secepat biasanya.
+  const maxSpeed = requestedSpeed * (TIRED_SPEED_FACTOR + (1 - TIRED_SPEED_FACTOR) * p.stamina);
   const toTarget = sub(target, p.pos);
   const d = len(toTarget);
   // Melambat saat hampir sampai (arrive).
@@ -114,7 +121,15 @@ function movePlayer(p: Player, target: Vec, maxSpeed: number, s: MatchState) {
   p.pos = add(p.pos, scale(p.vel, DT));
   p.pos.x = clamp(p.pos.x, -HALF_LENGTH + PLAYER_RADIUS, HALF_LENGTH - PLAYER_RADIUS);
   p.pos.y = clamp(p.pos.y, -HALF_WIDTH + PLAYER_RADIUS, HALF_WIDTH - PLAYER_RADIUS);
-  if (len(p.vel) > 0.3) p.facing = Math.atan2(p.vel.y, p.vel.x);
+  const speedNow = len(p.vel);
+  if (speedNow > 0.3) p.facing = Math.atan2(p.vel.y, p.vel.x);
+
+  // Stamina: sprint menguras, jogging memulihkan. Kiper tidak terpengaruh.
+  if (p.role !== "GK") {
+    if (speedNow > SPRINT_THRESHOLD) p.stamina -= (speedNow - SPRINT_THRESHOLD) * STAMINA_DRAIN * DT;
+    else if (speedNow < SPRINT_THRESHOLD * 0.7) p.stamina += STAMINA_RECOVERY * DT;
+    p.stamina = clamp(p.stamina, 0, 1);
+  }
 }
 
 /** Pemain tidak boleh saling tembus. */

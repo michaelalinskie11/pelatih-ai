@@ -81,6 +81,17 @@ export class SimView {
     return this.state.ball.vel;
   }
 
+  /** Ganti taktik satu tim di tengah pertandingan (dipakai Asisten Pelatih). */
+  setTactics(team: TeamId, tactics: Tactics) {
+    this.state.tactics[team] = { ...tactics };
+  }
+
+  /** Rata-rata stamina pemain lapangan satu tim (0..1). */
+  averageStamina(team: TeamId): number {
+    const outfield = this.state.players.filter((p) => p.team === team && p.role !== "GK");
+    return outfield.reduce((sum, p) => sum + p.stamina, 0) / outfield.length;
+  }
+
   /** Pemain yang sedang merayakan gol (selama jeda setelah gol). */
   celebrating(playerId: string): boolean {
     return this.state.phase === "goal" && this.lastScorer === playerId;

@@ -41,3 +41,12 @@ export const SHOT_SPEED = 21;
 export const KICK_COOLDOWN = 0.35;
 /** Peluang per detik pemain lawan yang menempel berhasil merebut bola. */
 export const STEAL_RATE = 1.6;
+
+/** Di atas kecepatan ini pemain dianggap sprint dan staminanya terkuras. */
+export const SPRINT_THRESHOLD = 4.6;
+/** Stamina yang terkuras per detik per (m/s di atas ambang sprint). */
+export const STAMINA_DRAIN = 0.022;
+/** Stamina yang pulih per detik saat bergerak pelan. */
+export const STAMINA_RECOVERY = 0.012;
+/** Kecepatan maksimum saat stamina habis (persentase dari normal). */
+export const TIRED_SPEED_FACTOR = 0.68;

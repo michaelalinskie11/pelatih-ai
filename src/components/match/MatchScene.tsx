@@ -9,7 +9,7 @@ import type { MatchEvent, MatchState, TeamId } from "@/sim/types";
 import Pitch from "./Pitch";
 import PlayerModel from "./PlayerModel";
 import Stadium from "./Stadium";
-import { SimView } from "./simView";
+import type { SimView } from "./simView";
 
 export type CameraMode = "tv" | "atas" | "bebas";
 
@@ -25,16 +25,25 @@ export interface HudData {
   phase: MatchState["phase"];
   score: Record<TeamId, number>;
   stats: MatchState["stats"];
+  /** Rata-rata stamina pemain lapangan (0..1). */
+  stamina: Record<TeamId, number>;
+  tactics: MatchState["tactics"];
   feed: MatchEvent[];
+  /** Semua gol (untuk memicu komentator). */
+  goals: MatchEvent[];
 }
 
-function snapshot(s: MatchState): HudData {
+function snapshot(view: SimView): HudData {
+  const s = view.state;
   return {
     t: s.t,
     phase: s.phase,
     score: { home: s.stats.home.goals, away: s.stats.away.goals },
     stats: { home: { ...s.stats.home }, away: { ...s.stats.away } },
+    stamina: { home: view.averageStamina("home"), away: view.averageStamina("away") },
+    tactics: { home: { ...s.tactics.home }, away: { ...s.tactics.away } },
     feed: s.events.filter((e) => e.type !== "pass").slice(-6),
+    goals: s.events.filter((e) => e.type === "goal"),
   };
 }
 
@@ -59,7 +68,7 @@ function SimRunner({
     timer.current += dt;
     if (timer.current > 0.2 || fresh.some((e) => e.type !== "pass")) {
       timer.current = 0;
-      onHud(snapshot(viewRef.current.state));
+      onHud(snapshot(viewRef.current));
     }
   });
   return null;
@@ -125,13 +134,13 @@ function FreeCamera({ controlsRef }: { controlsRef: RefObject<Controls> }) {
 // ---------------------------------------------------------------------------
 
 interface Props {
-  seed: number;
+  /** Simulasi dibuat oleh MatchApp agar panel pelatih juga bisa mengubah taktiknya. */
+  view: SimView;
   controlsRef: RefObject<Controls>;
   onHud: (d: HudData) => void;
 }
 
-function MatchScene({ seed, controlsRef, onHud }: Props) {
-  const [view] = useState(() => new SimView(seed));
+function MatchScene({ view, controlsRef, onHud }: Props) {
   const viewRef = useRef(view);
   const hypeRef = useRef(0);
 
