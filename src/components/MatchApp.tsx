@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { levelOf, OPPONENT_STYLES, TACTIC_INFO } from "@/coach/tactics";
+import { fulltimeLine, goalShout, kickoffLine, saveLine, shotLine, subLine } from "@/coach/voiceLines";
 import { matchInfo, parseSubCommand, playerFromSimId } from "@/game/matchInfo";
 import { type MatchSetup, stadiumById } from "@/game/setup";
 import { orderForFormation, overall, type PlayerProfile, toPlayerInput } from "@/game/teams";
 import type { TeamId } from "@/sim/types";
 import CoachPanel, { type CoachMessage } from "./coach/CoachPanel";
+import { CommentatorVoice, hasIndonesianVoice, onVoicesChanged } from "./match/commentatorVoice";
 import Hud from "./match/Hud";
 import MatchScene, { type Controls, type HudData } from "./match/MatchScene";
 import { SimView } from "./match/simView";
@@ -133,6 +135,50 @@ export default function MatchApp({ setup, seed, onExit }: Props) {
     h.goals = hud.goals.length;
     h.shots = shots;
   }, [hud]);
+
+  // ---------------- Komentator bersuara ----------------
+  const [voiceOn, setVoiceOn] = useState(true);
+  const voiceReady = useSyncExternalStore(onVoicesChanged, hasIndonesianVoice, () => false);
+  const voiceRef = useRef<CommentatorVoice | null>(null);
+  const spoken = useRef({ started: false, upTo: -1, goals: 0, fulltime: false });
+  useEffect(() => {
+    const voice = new CommentatorVoice((talking) => audioRef.current?.duck(talking));
+    voiceRef.current = voice;
+    spoken.current = { started: false, upTo: -1, goals: 0, fulltime: false };
+    return () => {
+      voice.stop();
+      voiceRef.current = null;
+    };
+  }, [round]);
+  useEffect(() => {
+    voiceRef.current?.setEnabled(sound && voiceOn);
+  }, [sound, voiceOn, round]);
+  useEffect(() => {
+    const voice = voiceRef.current;
+    const sp = spoken.current;
+    if (!hud || !voice) return;
+    const nameOf = (id: string) => playerFromSimId(info, id)?.name ?? null;
+    if (!sp.started && voiceReady) {
+      sp.started = true;
+      if (hud.t < 5) voice.say(kickoffLine(info.home.name, info.away.name), 1);
+    }
+    if (hud.goals.length > sp.goals) {
+      sp.goals = hud.goals.length;
+      const g = hud.goals[hud.goals.length - 1];
+      voice.say(goalShout(g.other === "own-goal" ? null : nameOf(g.player), info[g.team].name), 2);
+    } else {
+      // Dari kejadian baru, cukup yang terakhir: komentator tidak boleh tertinggal dari laga.
+      const e = hud.feed.filter((x) => x.t > sp.upTo && (x.type === "shot" || x.type === "save" || x.type === "sub")).at(-1);
+      const who = e && nameOf(e.player);
+      if (e?.type === "save") voice.say(saveLine(info[e.team].name), 0);
+      else if (e && who) voice.say(e.type === "sub" ? subLine(who, info[e.team].name) : shotLine(who), 0);
+    }
+    sp.upTo = hud.t;
+    if (hud.phase === "fulltime" && !sp.fulltime) {
+      sp.fulltime = true;
+      voice.say(fulltimeLine(info.home.name, info.away.name, hud.score.home, hud.score.away), 2);
+    }
+  }, [hud, info, voiceReady]);
 
   // Dipanggil setiap ada ringkasan baru dari simulasi (beberapa kali per detik, di luar render).
   // Isinya diperbarui setiap render lewat efek di bawah, agar selalu memakai state terbaru.
@@ -276,6 +322,7 @@ export default function MatchApp({ setup, seed, onExit }: Props) {
     log.current.goalsCommented = hud.goals.length;
     const scorer = playerFromSimId(info, goal.player);
     const conceding = goal.team === "home" ? info.away : info.home;
+    const askedAt = Date.now();
     const scoreText = `${info.home.name} ${hud.score.home} - ${hud.score.away} ${info.away.name}`;
     postJson<{ text: string }>("/api/commentary", {
       kind: "goal",
@@ -287,7 +334,11 @@ export default function MatchApp({ setup, seed, onExit }: Props) {
       minute: Math.round((goal.t / duration) * 40),
       score: scoreText,
     })
-      .then((r) => setCommentary({ text: r.text, team: goal.team }))
+      .then((r) => {
+        setCommentary({ text: r.text, team: goal.team });
+        // AI lokal kadang lambat; komentar yang sudah basi cukup ditampilkan, tidak dibacakan.
+        if (Date.now() - askedAt < 12000) voiceRef.current?.say(r.text, 1);
+      })
       .catch(() => setCommentary({ text: `Gol untuk ${info[goal.team].name}! ${scoreText}.`, team: goal.team }));
   }, [hud, info, duration]);
 
@@ -378,6 +429,10 @@ export default function MatchApp({ setup, seed, onExit }: Props) {
         onExit={onExit}
         sound={sound}
         setSound={setSound}
+        voiceOn={voiceOn}
+        setVoiceOn={setVoiceOn}
+        voiceReady={voiceReady}
+        onSkipReplay={() => view.skipReplay()}
       />
       {hud && showSubs && hud.phase !== "fulltime" && (
         <SubsPanel info={info} hud={hud} bench={benchList} onSub={(outId, inId) => doSub("home", outId, inId)} onClose={() => setShowSubs(false)} />

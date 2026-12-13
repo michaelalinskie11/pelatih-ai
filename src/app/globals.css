@@ -176,7 +176,27 @@ body {
   animation: goal-exit 2.9s ease-in both;
 }
 
+/* Menutup layar dalam 0,35 detik (saat gambar berpindah), lalu keluar ke kanan. */
+@keyframes replay-wipe {
+  0% {
+    transform: translateX(-115%) skewX(-12deg);
+  }
+  36%,
+  52% {
+    transform: translateX(0) skewX(-12deg);
+  }
+  100% {
+    transform: translateX(115%) skewX(-12deg);
+  }
+}
+.animate-replay-wipe {
+  animation: replay-wipe 0.95s ease-in-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .animate-replay-wipe {
+    display: none;
+  }
   .goal-letter,
   .animate-goal-band,
   .animate-goal-info,

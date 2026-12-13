@@ -56,6 +56,8 @@ export interface FootballerSample {
   kickFoot: "kanan" | "kiri";
   kickPower: number;
   celebrating: boolean;
+  /** Laju animasi tubuh: 1 normal, <1 gerak lambat, 0 berhenti. */
+  timeScale?: number;
 }
 
 export interface FootballerDriver {
@@ -396,7 +398,7 @@ export default function Footballer({ look, driverRef }: Props) {
     // Kecepatan langkah disesuaikan dengan kecepatan lari agar kaki tidak "meluncur".
     rig.actions.Jog_Fwd_Loop?.setEffectiveTimeScale(Math.max(0.6, Math.min(1.6, s.speed / JOG_SPEED)));
     rig.actions.Sprint_Loop?.setEffectiveTimeScale(Math.max(0.7, Math.min(1.4, s.speed / SPRINT_SPEED)));
-    rig.mixer.update(dt);
+    rig.mixer.update(dt * (s.timeScale ?? 1));
 
     // Tendangan: putar paha & betis kaki yang menendang di sekitar sumbu samping pemain.
     if (s.sinceKick < KICK_TIME && !s.celebrating) {

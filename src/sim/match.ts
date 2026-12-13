@@ -288,6 +288,16 @@ function updateBallControl(s: MatchState) {
   best.thinkTimer = 0.2 + random(s) * 0.2;
 }
 
+/** Penembak terakhir tim ini, jika bola belum dioper atau direbut sejak tembakannya (maks. 2 detik). */
+function recentShooter(s: MatchState, team: TeamId): string | undefined {
+  for (let i = s.events.length - 1; i >= 0; i--) {
+    const e = s.events[i];
+    if (s.t - e.t > 2 || e.type === "pass" || e.type === "steal") return undefined;
+    if (e.type === "shot") return e.team === team ? e.player : undefined;
+  }
+  return undefined;
+}
+
 function updateBallPhysics(s: MatchState) {
   const ball = s.ball;
   if (ball.owner) {
@@ -307,7 +317,11 @@ function updateBallPhysics(s: MatchState) {
     const scorer: TeamId = ball.pos.x > 0 ? "home" : "away";
     s.stats[scorer].goals++;
     const touch = s.players.find((p) => p.id === ball.lastTouch);
-    log(s, "goal", scorer, touch?.id ?? "", touch && touch.team !== scorer ? "own-goal" : undefined);
+    if (touch && touch.team !== scorer) {
+      // Tembakan yang membentur lawan tetap milik penembak; selain itu barulah gol bunuh diri.
+      const shooter = recentShooter(s, scorer);
+      log(s, "goal", scorer, shooter ?? touch.id, shooter ? undefined : "own-goal");
+    } else log(s, "goal", scorer, touch?.id ?? "");
     s.phase = "goal";
     s.phaseTimer = GOAL_PAUSE;
     s.kickoffTeam = scorer === "home" ? "away" : "home";

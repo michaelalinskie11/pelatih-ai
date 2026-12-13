@@ -44,7 +44,7 @@ function Scorebug({ info, hud, duration }: { info: MatchInfo; hud: HudData; dura
       <div className="font-display flex w-14 items-center justify-center bg-panel text-xl font-bold uppercase">{info[team].short}</div>
     </div>
   );
-  const live = hud.phase === "play" || hud.phase === "goal";
+  const live = hud.replay !== "on" && (hud.phase === "play" || hud.phase === "goal");
   return (
     <div className="pointer-events-none absolute left-5 top-5 flex items-stretch shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
       {side("home")}
@@ -124,6 +124,28 @@ function GoalCelebration({ info, goal, score, minute }: { info: MatchInfo; goal:
   );
 }
 
+/** Sapuan warna tim dengan lambang: menutupi layar saat gambar berpindah ke tayangan ulang. */
+function ReplayWipe({ info, team }: { info: MatchInfo; team: TeamId }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="animate-replay-wipe absolute -inset-x-[15%] inset-y-0 flex items-center justify-center border-x-[14px] border-signal" style={{ background: info[team].shirt }}>
+        <Crest teamId={info[team].team.id} size={220} />
+      </div>
+    </div>
+  );
+}
+
+function ReplayBar({ onSkip }: { onSkip: () => void }) {
+  return (
+    <div className="font-display animate-slide-in absolute left-5 top-[4.6rem] flex items-stretch shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+      <div className="flex items-center bg-signal px-4 text-xl font-bold uppercase text-ink">Tayangan ulang</div>
+      <button onClick={onSkip} className="bg-ink px-4 py-2 text-base font-semibold uppercase hover:bg-panel-2">
+        Lewati
+      </button>
+    </div>
+  );
+}
+
 function StatsPanel({ info, hud }: { info: MatchInfo; hud: HudData }) {
   const { stats } = hud;
   const total = stats.home.possession + stats.away.possession || 1;
@@ -174,6 +196,11 @@ interface Props {
   onExit: () => void;
   sound: boolean;
   setSound: (v: boolean) => void;
+  voiceOn: boolean;
+  setVoiceOn: (v: boolean) => void;
+  /** false jika perangkat tidak punya suara berbahasa Indonesia. */
+  voiceReady: boolean;
+  onSkipReplay: () => void;
 }
 
 export default function Hud(props: Props) {
@@ -199,7 +226,7 @@ export default function Hud(props: Props) {
       <Scorebug info={info} hud={hud} duration={duration} />
 
       {/* Kejadian terbaru */}
-      <div className="pointer-events-none absolute left-5 top-[4.6rem] w-96 space-y-1">
+      <div className={`pointer-events-none absolute left-5 top-[4.6rem] w-96 space-y-1 ${hud.replay === "on" ? "hidden" : ""}`}>
         {feed.map(({ e, view }) => (
           <div key={`${e.t}-${e.type}-${e.player}`} className="animate-slide-in flex items-stretch bg-ink/85 text-sm">
             <div className="w-1" style={{ background: info[e.team].shirt }} />
@@ -213,9 +240,13 @@ export default function Hud(props: Props) {
         <GoalCelebration key={hud.goals.length} info={info} goal={lastGoal} score={hud.score} minute={clock(lastGoal.t)} />
       )}
 
+      {hud.replay !== "off" && lastGoal && <ReplayWipe key={`wipe-${hud.goals.length}`} info={info} team={lastGoal.team} />}
+      {hud.replay === "on" && <ReplayBar onSkip={props.onSkipReplay} />}
+
       {/* Komentator: lower third */}
       {commentary && hud.phase !== "fulltime" && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-24 flex justify-center px-4">
+        // Selama tayangan ulang pindah ke kiri atas, agar tidak menutupi gawang.
+        <div className={`pointer-events-none absolute flex ${hud.replay === "on" ? "left-5 top-32 max-w-md" : "inset-x-0 bottom-24 justify-center px-4"}`}>
           <div key={commentary.text} className="animate-wipe flex max-w-2xl items-stretch shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
             <div className="font-display flex items-center bg-signal px-3 text-xs font-bold uppercase tracking-[0.2em] text-ink">Komentator</div>
             <div className="border-l-4 bg-ink/95 px-4 py-2.5 text-[15px] leading-snug" style={{ borderLeftColor: info[commentary.team].shirt }}>
@@ -256,6 +287,14 @@ export default function Hud(props: Props) {
             </button>
             <button onClick={() => props.setSound(!props.sound)} className={`${btn} w-24 ${props.sound ? off : "text-muted hover:bg-panel-2"}`}>
               {props.sound ? "Suara" : "Senyap"}
+            </button>
+            <button
+              onClick={() => props.setVoiceOn(!props.voiceOn)}
+              disabled={!props.voiceReady || !props.sound}
+              title={props.voiceReady ? "Komentator bersuara" : "Browser ini tidak punya suara bahasa Indonesia. Coba Microsoft Edge."}
+              className={`${btn} disabled:cursor-not-allowed disabled:opacity-40 ${props.voiceOn ? off : "text-muted line-through hover:bg-panel-2"}`}
+            >
+              Komentator
             </button>
             <button onClick={props.onExit} className={`${btn} text-muted hover:text-paper`}>
               Menu

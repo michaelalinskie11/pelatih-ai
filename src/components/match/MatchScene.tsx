@@ -7,12 +7,12 @@ import { type Mesh, Vector3 } from "three";
 import { makeBallTexture } from "./ballTexture";
 import type { Cheer } from "./Crowd";
 import type { StadiumPreset } from "@/game/setup";
-import { BALL_RADIUS } from "@/sim/constants";
+import { BALL_RADIUS, HALF_LENGTH } from "@/sim/constants";
 import type { MatchEvent, MatchState, Role, TeamId } from "@/sim/types";
 import MatchPlayer, { type TeamLook } from "./MatchPlayer";
 import Pitch from "./Pitch";
 import Stadium from "./Stadium";
-import type { SimView } from "./simView";
+import type { ReplayState, SimView } from "./simView";
 
 export type CameraMode = "tv" | "atas" | "bebas";
 
@@ -26,6 +26,7 @@ export interface Controls {
 export interface HudData {
   t: number;
   phase: MatchState["phase"];
+  replay: ReplayState;
   score: Record<TeamId, number>;
   stats: MatchState["stats"];
   /** Rata-rata stamina pemain lapangan (0..1). */
@@ -44,6 +45,7 @@ function snapshot(view: SimView): HudData {
     onField: s.players.map((p) => ({ id: p.id, team: p.team, name: p.name, number: p.number, role: p.role, stamina: p.stamina })),
     t: s.t,
     phase: s.phase,
+    replay: view.replay,
     score: { home: s.stats.home.goals, away: s.stats.away.goals },
     stats: { home: { ...s.stats.home }, away: { ...s.stats.away } },
     stamina: { home: view.averageStamina("home"), away: view.averageStamina("away") },
@@ -67,6 +69,7 @@ function SimRunner({
   onHud: (d: HudData) => void;
 }) {
   const timer = useRef(0);
+  const lastReplay = useRef<ReplayState>("off");
   useFrame((_, dt) => {
     const c = controlsRef.current;
     // Selebrasi gol selalu diputar kecepatan normal, meski laga sedang dipercepat.
@@ -86,7 +89,10 @@ function SimRunner({
     cheer.home = Math.max(0, cheer.home - dt * 0.16);
     cheer.away = Math.max(0, cheer.away - dt * 0.16);
     timer.current += dt;
-    if (timer.current > 0.2 || fresh.some((e) => e.type !== "pass")) {
+    const replay = viewRef.current.replay;
+    const cut = replay !== lastReplay.current; // transisi harus tampil tepat waktu
+    lastReplay.current = replay;
+    if (cut || timer.current > 0.2 || fresh.some((e) => e.type !== "pass")) {
       timer.current = 0;
       onHud(snapshot(viewRef.current));
     }
@@ -136,8 +142,32 @@ function CameraController({
   cheerRef: RefObject<Cheer>;
 }) {
   const cam = useRef({ look: new Vector3(), pos: new Vector3(0, 18, 30) });
+  const replayCam = useRef({ shot: "" as string, look: new Vector3(), saved: new Vector3() });
   useFrame(({ camera }, dt) => {
     const mode = controlsRef.current.camera;
+    const view = viewRef.current;
+    const r = replayCam.current;
+    if (view.replay === "on") {
+      const b = view.ballPos();
+      const side = view.replaySide;
+      const shot = view.replayShot;
+      const cut = shot !== r.shot;
+      if (!r.shot) r.saved.copy(camera.position);
+      r.shot = shot;
+      // Belakang gawang: bidikan nyaris tetap agar gawang, kiper, dan penembak selalu masuk bingkai
+      // (digeser sedikit karena sisi kanan layar tertutup panel pelatih).
+      const look = shot === "samping" ? new Vector3(b.x, 0.9, b.y) : new Vector3(side * 18, 0.5, b.y * 0.3 - side * 1.5);
+      // Ganti sudut = potongan langsung; di dalam satu sudut kamera mengikuti bola dengan halus.
+      r.look.lerp(look, cut ? 1 : Math.min(1, dt * 7));
+      if (shot === "samping") camera.position.set(side * (HALF_LENGTH - 9), 2.6, 11);
+      else camera.position.set(side * (HALF_LENGTH + 5), 6.5, 0);
+      camera.lookAt(r.look);
+      return;
+    }
+    if (r.shot) {
+      r.shot = "";
+      camera.position.copy(r.saved); // kembalikan posisi untuk kamera bebas
+    }
     if (mode === "bebas") return; // dikendalikan OrbitControls
     const ball = viewRef.current.ballPos();
     const c = cam.current;
@@ -169,10 +199,10 @@ function CameraController({
   return null;
 }
 
-function FreeCamera({ controlsRef }: { controlsRef: RefObject<Controls> }) {
+function FreeCamera({ viewRef, controlsRef }: { viewRef: RefObject<SimView>; controlsRef: RefObject<Controls> }) {
   const [enabled, setEnabled] = useState(false);
   useFrame(() => {
-    const want = controlsRef.current.camera === "bebas";
+    const want = controlsRef.current.camera === "bebas" && viewRef.current.replay !== "on";
     if (want !== enabled) setEnabled(want);
   });
   return enabled ? <OrbitControls target={[0, 0, 0]} maxPolarAngle={Math.PI / 2.15} minDistance={8} maxDistance={70} /> : null;
@@ -236,7 +266,7 @@ function MatchScene({ view, controlsRef, onHud, looks, stadium }: Props) {
 
       <SimRunner viewRef={viewRef} controlsRef={controlsRef} cheerRef={cheerRef} onHud={onHud} />
       <CameraController viewRef={viewRef} controlsRef={controlsRef} cheerRef={cheerRef} />
-      <FreeCamera controlsRef={controlsRef} />
+      <FreeCamera viewRef={viewRef} controlsRef={controlsRef} />
     </Canvas>
   );
 }

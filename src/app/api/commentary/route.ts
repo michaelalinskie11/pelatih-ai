@@ -36,7 +36,7 @@ export async function POST(request: Request) {
         scorerName: str(body.scorerName, 40),
         ownGoal: body.ownGoal === true,
         minute: num(body.minute, 40),
-        score: str(body.score, 20),
+        score: str(body.score, 100),
       });
       return Response.json({ text });
     }

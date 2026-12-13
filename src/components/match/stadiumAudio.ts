@@ -65,6 +65,11 @@ export class StadiumAudio {
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.05);
   }
 
+  /** Kecilkan suara stadion selagi komentator bicara, seperti siaran TV. */
+  duck(on: boolean) {
+    if (this.master && this.ctx && !this.muted) this.master.gain.setTargetAtTime(on ? 0.4 : 0.9, this.ctx.currentTime, 0.15);
+  }
+
   /** Ledakan suara penonton: dipakai untuk gol (besar) dan tembakan (kecil). */
   private swell(peak: number, attack: number, hold: number, release: number, freq: number) {
     const ctx = this.ctx;

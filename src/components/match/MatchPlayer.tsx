@@ -52,6 +52,7 @@ export default function MatchPlayer({ player, index, look, viewRef }: Props) {
       out.sinceKick = kick.since;
       out.kickFoot = kick.foot;
       out.kickPower = kick.power;
+      out.timeScale = view.timeScale;
       out.celebrating = view.celebrating(view.state.players[index]?.id ?? "");
     },
   });
