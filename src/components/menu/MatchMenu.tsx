@@ -6,6 +6,7 @@ import { OPPONENT_STYLES } from "@/coach/tactics";
 import { DURATIONS, keeperShirt, kitOf, kitsClash, lineupProblem, type MatchSetup, STADIUMS } from "@/game/setup";
 import { defaultLineup, type Kit, orderForFormation, overall, type PlayerProfile, TEAMS, teamById } from "@/game/teams";
 import type { Role } from "@/sim/types";
+import TopBar from "./TopBar";
 
 const STEPS = ["Tim", "Skuad", "Jersey", "Laga"] as const;
 export const POSITION_LABEL: Record<Role, string> = { GK: "KIP", DEF: "BEK", MID: "GEL", FWD: "PEN" };
@@ -13,9 +14,10 @@ export const POSITION_LABEL: Record<Role, string> = { GK: "KIP", DEF: "BEK", MID
 interface Props {
   initial: MatchSetup;
   onKickoff: (setup: MatchSetup) => void;
+  onHome: () => void;
 }
 
-export default function MatchMenu({ initial, onKickoff }: Props) {
+export default function MatchMenu({ initial, onKickoff, onHome }: Props) {
   const [step, setStep] = useState(0);
   const [setup, setSetup] = useState<MatchSetup>(initial);
   const problem = step === 1 ? lineupProblem(setup.home) : null;
@@ -25,11 +27,7 @@ export default function MatchMenu({ initial, onKickoff }: Props) {
   return (
     <div className="scanlines fixed inset-0 flex flex-col overflow-hidden bg-ink">
       {/* Bilah atas: logo + langkah */}
-      <header className="flex items-stretch border-b border-line">
-        <div className="flex items-center gap-3 bg-signal px-6 py-3 text-ink cut-right pr-10">
-          <span className="font-display text-2xl font-extrabold uppercase leading-none">Pelatih AI</span>
-          <span className="font-display text-sm font-semibold uppercase tracking-[0.2em]">Liga Jajanan</span>
-        </div>
+      <TopBar onHome={onHome}>
         <nav className="ml-6 flex items-stretch">
           {STEPS.map((label, i) => (
             <button
@@ -45,7 +43,7 @@ export default function MatchMenu({ initial, onKickoff }: Props) {
             </button>
           ))}
         </nav>
-      </header>
+      </TopBar>
 
       <main key={step} className="animate-slide-in min-h-0 flex-1 overflow-y-auto px-8 py-6">
         {step === 0 && <TeamStep setup={setup} setSetup={setSetup} />}
@@ -56,8 +54,8 @@ export default function MatchMenu({ initial, onKickoff }: Props) {
 
       <footer className="flex items-center justify-between border-t border-line px-8 py-4">
         <button
-          onClick={() => setStep(Math.max(0, step - 1))}
-          className={`font-display text-lg font-semibold uppercase tracking-wide text-muted hover:text-paper ${step === 0 ? "invisible" : ""}`}
+          onClick={() => (step === 0 ? onHome() : setStep(step - 1))}
+          className="font-display text-lg font-semibold uppercase tracking-wide text-muted hover:text-paper"
         >
           Kembali
         </button>
@@ -80,7 +78,7 @@ export default function MatchMenu({ initial, onKickoff }: Props) {
 
 type StepProps = { setup: MatchSetup; setSetup: (s: MatchSetup) => void };
 
-function SectionTitle({ kicker, title }: { kicker: string; title: string }) {
+export function SectionTitle({ kicker, title }: { kicker: string; title: string }) {
   return (
     <div className="mb-4">
       <div className="font-display text-sm font-semibold uppercase tracking-[0.25em] text-signal">{kicker}</div>
@@ -91,7 +89,7 @@ function SectionTitle({ kicker, title }: { kicker: string; title: string }) {
 
 const teamRating = (squad: PlayerProfile[]) => Math.round(squad.reduce((s, p) => s + overall(p), 0) / squad.length);
 
-function TeamCard({ teamId, selected, tag, onClick }: { teamId: string; selected: boolean; tag?: string; onClick: () => void }) {
+export function TeamCard({ teamId, selected, tag, onClick }: { teamId: string; selected: boolean; tag?: string; onClick: () => void }) {
   const team = teamById(teamId);
   return (
     <button
@@ -177,7 +175,7 @@ function AttrCell({ value }: { value: number }) {
   return <td className={`px-2 text-center font-display text-lg tabular-nums ${color}`}>{value}</td>;
 }
 
-function SquadStep({ setup, setSetup }: StepProps) {
+export function SquadStep({ setup, setSetup }: StepProps) {
   const team = teamById(setup.home.teamId);
   const starters = new Set(setup.home.starters);
 

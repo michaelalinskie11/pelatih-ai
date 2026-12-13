@@ -39,9 +39,11 @@ interface Props {
   setup: MatchSetup;
   seed: number;
   onExit: () => void;
+  /** Laga liga: dipanggil sekali saat peluit akhir, dan laganya tidak bisa diulang. */
+  onFinish?: (result: { us: number; them: number; scorers: string[] }) => void;
 }
 
-export default function MatchApp({ setup, seed, onExit }: Props) {
+export default function MatchApp({ setup, seed, onExit, onFinish }: Props) {
   const info = useMemo(() => matchInfo(setup), [setup]);
   const stadium = stadiumById(setup.stadiumId);
   const style = OPPONENT_STYLES.find((s) => s.id === setup.away.styleId) ?? OPPONENT_STYLES[0];
@@ -348,6 +350,14 @@ export default function MatchApp({ setup, seed, onExit }: Props) {
     return () => clearTimeout(timer);
   }, [commentary]);
 
+  const reported = useRef(false);
+  useEffect(() => {
+    if (!hud || hud.phase !== "fulltime" || !onFinish || reported.current) return;
+    reported.current = true;
+    const scorers = hud.goals.filter((g) => g.other !== "own-goal").map((g) => playerFromSimId(info, g.player)?.id);
+    onFinish({ us: hud.score.home, them: hud.score.away, scorers: scorers.filter((id): id is string => !!id) });
+  }, [hud, info, onFinish]);
+
   // ---------------- Analisis akhir laga ----------------
   useEffect(() => {
     if (!hud || hud.phase !== "fulltime" || log.current.analysisRequested) return;
@@ -425,7 +435,7 @@ export default function MatchApp({ setup, seed, onExit }: Props) {
         }}
         commentary={commentary}
         analysis={analysis}
-        onRematch={rematch}
+        onRematch={onFinish ? undefined : rematch}
         onExit={onExit}
         sound={sound}
         setSound={setSound}

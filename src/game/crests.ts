@@ -94,18 +94,13 @@ const DESIGNS: Record<string, Design> = {
 export function crestSvg(team: TeamProfile): string {
   const d = DESIGNS[team.id] ?? DESIGNS.bakso;
   const path = SHAPES[d.shape];
-  // Cincin dalam berwarna kedua + isi warna dasar, lalu ikon dan singkatan tim.
+  // Cincin dalam berwarna kedua + isi warna dasar, lalu ikon.
   const inner = `<path d="${path}" fill="${d.base}" stroke="${d.second}" stroke-width="7" transform="translate(50 56) scale(0.86) translate(-50 -56)"/>`;
-  const label =
-    d.shape === "round" || d.shape === "crown"
-      ? `<text x="50" y="${d.shape === "crown" ? 104 : 100}" text-anchor="middle" font-family="'Barlow Condensed', Arial Narrow, sans-serif" font-weight="800" font-size="13" fill="${d.second}" letter-spacing="1.5">${team.short}</text>`
-      : `<text x="50" y="100" text-anchor="middle" font-family="'Barlow Condensed', Arial Narrow, sans-serif" font-weight="800" font-size="12" fill="${d.second}" letter-spacing="1.5">${team.short}</text>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 112">
   <path d="${path}" fill="${OUT}"/>
   <path d="${path}" fill="${d.second}" transform="translate(50 56) scale(0.95) translate(-50 -56)"/>
   ${inner}
   ${d.art(d)}
-  ${label}
 </svg>`;
 }
 

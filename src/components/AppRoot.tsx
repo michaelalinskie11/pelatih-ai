@@ -1,27 +1,89 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { finishRound, isFinished, type League, leagueMatchSetup, loadLeague, matchSeed, type Result, saveLeague } from "@/game/league";
 import { defaultSetup, type MatchSetup } from "@/game/setup";
+import LeagueHub from "./league/LeagueHub";
+import LeagueSetup from "./league/LeagueSetup";
 import MatchApp from "./MatchApp";
+import HomeScreen from "./menu/HomeScreen";
 import MatchMenu from "./menu/MatchMenu";
 
-/** Alur aplikasi: menu pengaturan → pertandingan → kembali ke menu. */
-export default function AppRoot() {
-  const [setup, setSetup] = useState<MatchSetup>(() => defaultSetup());
-  const [playing, setPlaying] = useState(false);
-  const [matchNo, setMatchNo] = useState(1);
+type Screen = "depan" | "persahabatan" | "liga" | "laga" | "laga-liga";
 
-  if (!playing) {
+/** Alur aplikasi: layar depan -> persahabatan (menu -> laga) atau liga (markas -> laga -> markas). */
+export default function AppRoot() {
+  const [screen, setScreen] = useState<Screen>("depan");
+  const [setup, setSetup] = useState<MatchSetup>(() => defaultSetup());
+  const [matchNo, setMatchNo] = useState(1);
+  const [league, setLeague] = useState<League | null>(loadLeague);
+  // Pengaturan laga liga dibekukan saat sepak mula: hasil dicatat sebelum layar laga ditutup.
+  const [leagueMatch, setLeagueMatch] = useState<{ setup: MatchSetup; seed: number } | null>(null);
+
+  useEffect(() => saveLeague(league), [league]);
+
+  // Laga tim lain dihitung di latar belakang begitu pekan baru dimulai. Hasilnya hanya bergantung
+  // pada benih & pekan, jadi sama saja dengan menghitungnya saat peluit akhir (cadangan jika worker gagal).
+  const others = useRef<{ key: string; results: Result[] } | null>(null);
+  const weekKey = league && !isFinished(league) ? `${league.seed}:${league.round}` : null;
+  useEffect(() => {
+    if (!weekKey || !league || others.current?.key === weekKey) return;
+    const worker = new Worker(new URL("../game/league.worker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = (e: MessageEvent<Result[]>) => {
+      others.current = { key: weekKey, results: e.data };
+      worker.terminate();
+    };
+    worker.postMessage(league);
+    return () => worker.terminate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cukup sekali per pekan; mengubah susunan pemain tidak memengaruhi laga lain
+  }, [weekKey]);
+
+  const updateLeague = useCallback((fn: (l: League) => League) => setLeague((l) => (l ? fn(l) : l)), []);
+
+  if (screen === "persahabatan") {
     return (
       <MatchMenu
         initial={setup}
+        onHome={() => setScreen("depan")}
         onKickoff={(s) => {
           setSetup(s);
           setMatchNo((n) => n + 1);
-          setPlaying(true);
+          setScreen("laga");
         }}
       />
     );
   }
-  return <MatchApp key={matchNo} setup={setup} seed={matchNo} onExit={() => setPlaying(false)} />;
+  if (screen === "laga") return <MatchApp key={matchNo} setup={setup} seed={matchNo} onExit={() => setScreen("persahabatan")} />;
+  if (screen === "laga-liga" && leagueMatch) {
+    return (
+      <MatchApp
+        key={`liga-${leagueMatch.seed}`}
+        setup={leagueMatch.setup}
+        seed={leagueMatch.seed}
+        onFinish={(r) => {
+          const ready = others.current;
+          updateLeague((l) => finishRound(l, r, ready?.key === `${l.seed}:${l.round}` ? ready.results : undefined));
+        }}
+        onExit={() => setScreen("liga")}
+      />
+    );
+  }
+  if (screen === "liga") {
+    if (!league) return <LeagueSetup onHome={() => setScreen("depan")} onStart={setLeague} />;
+    return (
+      <LeagueHub
+        league={league}
+        onChange={updateLeague}
+        onHome={() => setScreen("depan")}
+        onNewSeason={() => setLeague(null)}
+        onPlay={() => {
+          const s = leagueMatchSetup(league);
+          if (!s) return;
+          setLeagueMatch({ setup: s, seed: matchSeed(league, league.round, 9) });
+          setScreen("laga-liga");
+        }}
+      />
+    );
+  }
+  return <HomeScreen league={league} onFriendly={() => setScreen("persahabatan")} onLeague={() => setScreen("liga")} />;
 }

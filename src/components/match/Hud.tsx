@@ -192,7 +192,8 @@ interface Props {
   setShowSubs: (v: boolean) => void;
   commentary: { text: string; team: TeamId } | null;
   analysis: { text: string; source: "ai" | "kode" } | null;
-  onRematch: () => void;
+  /** Kosong untuk laga liga (tidak bisa diulang). */
+  onRematch?: () => void;
   onExit: () => void;
   sound: boolean;
   setSound: (v: boolean) => void;
@@ -332,12 +333,20 @@ export default function Hud(props: Props) {
               <p className="whitespace-pre-line text-[15px] leading-relaxed">{analysis ? analysis.text : "Menganalisis pertandingan..."}</p>
             </div>
             <div className="flex justify-end gap-3 px-6 py-5">
-              <button onClick={props.onExit} className="font-display px-5 py-2.5 text-lg font-semibold uppercase text-muted hover:text-paper">
-                Kembali ke menu
-              </button>
-              <button onClick={props.onRematch} className="font-display cut-both bg-signal px-8 py-2.5 text-lg font-bold uppercase text-ink">
-                Main lagi
-              </button>
+              {props.onRematch ? (
+                <>
+                  <button onClick={props.onExit} className="font-display px-5 py-2.5 text-lg font-semibold uppercase text-muted hover:text-paper">
+                    Kembali ke menu
+                  </button>
+                  <button onClick={props.onRematch} className="font-display cut-both bg-signal px-8 py-2.5 text-lg font-bold uppercase text-ink">
+                    Main lagi
+                  </button>
+                </>
+              ) : (
+                <button onClick={props.onExit} className="font-display cut-both bg-signal px-8 py-2.5 text-lg font-bold uppercase text-ink">
+                  Lihat klasemen
+                </button>
+              )}
             </div>
           </div>
         </div>
