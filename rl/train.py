@@ -6,7 +6,8 @@
 
 Empat pemain lapangan tim home berbagi satu jaringan saraf; kipernya tetap memakai otak aturan.
 Lawannya otak aturan dengan taktik & atribut acak. Di awal lawan diperlambat, lalu makin cepat
-setiap kali tim kita mulai unggul (kurikulum). Hasil disimpan di rl/runs/<nama>/.
+setiap kali tim kita mulai unggul (kurikulum). Setelah lawan berkecepatan penuh, sebagian laga
+dimainkan melawan versi lama dirinya sendiri (self-play), agar ia tidak hanya hafal satu jenis lawan. Hasil disimpan di rl/runs/<nama>/.
 """
 
 import argparse
@@ -21,6 +22,9 @@ from torch.distributions import Categorical
 from futsal import DT, FRAME_SKIP, HALF_L, MAX_SHOT, N_KICK, N_MOVE, OBS, Futsal
 
 AGENTS = [1, 2, 3, 4]
+RIVALS = [6, 7, 8, 9]
+# Bagian laga melawan versi lama diri sendiri, banyaknya versi yang diingat, dan jeda menyimpannya (iterasi).
+SELF_PLAY, POOL, POOL_EVERY = 0.35, 8, 30
 GAMMA, LAM, CLIP = 0.99, 0.95, 0.2
 
 
@@ -56,6 +60,7 @@ def randomize(env, m):
     mm = m[:, None, None]
     env.attr = torch.where(mm, (torch.randn_like(env.attr) * 0.35).clamp(-0.9, 0.9), env.attr)
     env.tac = torch.where(mm, torch.rand_like(env.tac), env.tac)
+    env.tac[:, 0] = 0.5  # taktik tidak berlaku untuk tim berotak neural
 
 
 def potential(env):
@@ -67,12 +72,14 @@ def potential(env):
     return 0.5 * env.bpos[:, 0] / HALF_L + 0.1 * held - 0.02 * near.clamp_max(10)
 
 
-def act(env, neural, moves, kicks):
+def act(env, neural, moves, kicks, rival=None):
     """Jalankan satu keputusan (FRAME_SKIP langkah fisika). Mengembalikan jumlah gol home dikurangi away."""
     goals = torch.zeros(env.n, device=env.dev)
     mv = torch.zeros(env.n, 10, dtype=torch.long, device=env.dev)
     kk = torch.zeros_like(mv)
     mv[:, 1:5], kk[:, 1:5] = moves, kicks
+    if rival is not None:
+        mv[:, 6:10], kk[:, 6:10] = rival
     for k in range(FRAME_SKIP):
         goals = goals + env.step(neural, mv, kk if k == 0 else None)
     return goals
@@ -91,6 +98,7 @@ def evaluate(brains, n=1000, seconds=120):
     dev = next(brains[0].parameters()).device
     env = Futsal(n * len(brains), dev)
     env.tac = torch.rand_like(env.tac)
+    env.tac[:, 0] = 0.5
     neural = neural_mask(dev)
     for _ in range(int(seconds / DT / FRAME_SKIP)):
         pairs = [b.heads(o) for b, o in zip(brains, env.observe(AGENTS).split(n))]
@@ -136,12 +144,14 @@ def train(a):
     brain = Brain().to(dev)
     opt = torch.optim.Adam(brain.parameters(), lr=a.lr, eps=1e-5)
     it, level, samples, trained, diff = 0, 0.5, 0, 0.0, 0.0
+    saved_pool = []
     last = out / "last.pt"
     if a.resume and last.exists():
         c = torch.load(last, map_location=dev, weights_only=True)
         brain.load_state_dict(c["brain"])
         opt.load_state_dict(c["opt"])
         it, level, samples, trained, diff = c["it"], c["level"], c["samples"], c["trained"], c.get("diff", 0.0)
+        saved_pool = c.get("pool", [])
         print(f"Melanjutkan dari menit {trained / 60:.1f}", flush=True)
     else:
         for old in out.glob("it*.pt"):
@@ -153,6 +163,10 @@ def train(a):
     randomize(env, everyone)
     env.t = torch.rand(a.envs, device=dev) * env.duration  # agar laga tidak berakhir serentak
     env.handicap[:, 1] = level
+    # Self-play: laga ke-`cut` dan seterusnya melawan versi lama, mulai aktif setelah ada isinya.
+    cut = int(a.envs * (1 - SELF_PLAY))
+    pool = [{k: v.to(dev) for k, v in p.items()} for p in saved_pool]
+    ghost = Brain().to(dev)
     obs = env.observe(AGENTS)
     phi = potential(env)
     T, A = a.steps, len(AGENTS)
@@ -170,14 +184,13 @@ def train(a):
     def save(name):
         # Tulis ke berkas sementara dulu: simpanan lama tidak rusak jika proses mati di tengah jalan.
         tmp = out / "tmp.pt"
-        torch.save({"brain": brain.state_dict(), "opt": opt.state_dict(), "it": it, "level": level, "samples": samples, "trained": trained, "diff": diff}, tmp)
+        torch.save({"brain": brain.state_dict(), "opt": opt.state_dict(), "it": it, "level": level, "samples": samples, "trained": trained, "diff": diff, **({"pool": pool} if name == "last.pt" else {})}, tmp)
         tmp.replace(out / name)
 
     def report():
         save(f"it{it:05d}.pt")
         save("last.pt")
-        g = env.stats["goals"].mean(0).tolist()
-        print(f"[{trained / 60:5.1f} mnt] it {it:4d} | {samples / 1e6:6.0f} jt keputusan | lawan {level:.0%} | selisih gol/menit {diff:+.2f} | total gol per laga {g[0]:.1f}-{g[1]:.1f}", flush=True)
+        print(f"[{trained / 60:5.1f} mnt] it {it:4d} | {samples / 1e6:6.0f} jt keputusan | lawan {level:.0%} | selisih gol/menit {diff:+.2f} | versi lama {len(pool)}", flush=True)
 
     if it == 0:
         report()
@@ -188,14 +201,25 @@ def train(a):
     while trained < a.until * 60:
         with torch.no_grad():
             gained = torch.zeros((), device=dev)
+            versus = neural
+            if pool:
+                ghost.load_state_dict(pool[torch.randint(len(pool), ()).item()])
+                versus = neural.expand(a.envs, -1).clone()
+                versus[cut:, 6:10] = True
+                env.tac[cut:, 1] = 0.5
+                env.handicap[cut:, 1] = 1.0
             for t in range(T):
                 mv, kk = brain.heads(obs)
                 m, k = mv.sample(), kk.sample()
                 buf["obs"][t], buf["mv"][t], buf["kk"][t] = obs, m, k
                 buf["lp"][t] = mv.log_prob(m) + kk.log_prob(k)
                 buf["val"][t] = brain.critic(obs).squeeze(-1)
-                goals = act(env, neural, m, k)
-                gained += goals.sum()
+                rival = None
+                if pool:
+                    gm, gk = ghost.heads(env.observe(RIVALS))
+                    rival = (gm.sample(), gk.sample())
+                goals = act(env, versus, m, k, rival)
+                gained += goals[:cut].sum()
                 new = potential(env)
                 # Setelah gol, posisi di-reset ke tengah: potensinya dianggap nol, bukan "melompat".
                 buf["rew"][t, :, 0] = goals + GAMMA * torch.where(goals != 0, 0.0, new) - phi
@@ -206,6 +230,8 @@ def train(a):
                 env.reset(over)
                 env.scatter(over & (env.rand() < 0.75))
                 randomize(env, over)
+                if pool:
+                    env.tac[cut:, 1] = 0.5
                 obs = torch.where(over[:, None, None], env.observe(AGENTS), obs)
                 phi = torch.where(over, potential(env), new)
 
@@ -240,13 +266,18 @@ def train(a):
         samples += total
         trained = base + time.time() - start
         # Kurikulum: lawan dipercepat saat kita unggul, diperlambat jika kita tenggelam.
-        per_min = gained.item() / (a.envs * T * FRAME_SKIP * DT / 60)
+        per_min = gained.item() / (cut * T * FRAME_SKIP * DT / 60)
         diff = 0.9 * diff + 0.1 * per_min
         if diff > 0.25:
             level = min(1.0, level + 0.008)
         elif diff < -0.6:
             level = max(0.4, level - 0.008)
         env.handicap[:, 1] = level
+        if level >= 1 and it % POOL_EVERY == 0:
+            pool.append({k: v.clone() for k, v in brain.state_dict().items()})
+            # Simpan yang tertua juga: lupa cara mengalahkan gaya lama adalah jebakan umum self-play.
+            if len(pool) > POOL:
+                pool.pop(1 + torch.randint(POOL - 2, ()).item())
         if time.time() - saved_at > 45:
             save("last.pt")
             saved_at = time.time()

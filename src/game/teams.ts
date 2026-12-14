@@ -185,6 +185,27 @@ export const TEAMS: TeamProfile[] = [
 
 export const teamById = (id: string) => TEAMS.find((t) => t.id === id) ?? TEAMS[0];
 
+/** Tambahan atribut dari latihan di Mode Liga. */
+export type Bonus = Partial<Record<"pace" | "shooting" | "passing" | "stamina" | "keeping", number>>;
+const MAX_ATTR = 97;
+
+/** Tim dengan atribut yang sudah ditambah hasil latihan. Kemampuan kiper hanya naik untuk kiper. */
+export function withBonus(team: TeamProfile, bonus: Bonus | undefined): TeamProfile {
+  if (!bonus || Object.keys(bonus).length === 0) return team;
+  const up = (value: number, plus = 0) => Math.min(MAX_ATTR, value + plus);
+  return {
+    ...team,
+    squad: team.squad.map((p) => ({
+      ...p,
+      pace: up(p.pace, bonus.pace),
+      shooting: up(p.shooting, bonus.shooting),
+      passing: up(p.passing, bonus.passing),
+      stamina: up(p.stamina, bonus.stamina),
+      keeping: p.position === "GK" ? up(p.keeping, bonus.keeping) : p.keeping,
+    })),
+  };
+}
+
 /** Susunan awal bawaan: 1 kiper + 4 pemain lapangan dengan atribut terbaik per posisi. */
 export function defaultLineup(team: TeamProfile): { starters: string[]; bench: string[] } {
   const byRating = (p: PlayerProfile) => (p.position === "GK" ? p.keeping : p.pace + p.shooting + p.passing + p.stamina);

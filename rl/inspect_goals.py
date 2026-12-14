@@ -28,6 +28,7 @@ def main():
     n = 1500
     env = Futsal(n, dev)
     env.tac = torch.rand_like(env.tac)
+    env.tac[:, 0] = 0.5
     mask = neural_mask(dev)
     last = {k: torch.zeros(n, device=dev) for k in ("x", "y", "kick", "gkx", "gky", "since", "mates")}
     last_kick_t = torch.zeros(n, device=dev)

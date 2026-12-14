@@ -1,6 +1,6 @@
 "use client";
 
-import { type Fixture, homeStadium, type League, leagueMatchSetup, type Result, standings, styleOf, topScorers, userFixture } from "@/game/league";
+import { FOCUS, type FocusId, type Fixture, homeStadium, type League, leagueMatchSetup, type Result, standings, styleOf, topScorers, userFixture } from "@/game/league";
 import { stadiumById } from "@/game/setup";
 import { teamById } from "@/game/teams";
 import Crest from "../Crest";
@@ -31,6 +31,32 @@ export function NextMatch({ league }: { league: League }) {
           <b>{style.name}</b>: {style.desc.toLowerCase()}.
         </p>
         <p className="mt-1 text-muted">Saran asisten: {style.counter}.</p>
+      </div>
+    </section>
+  );
+}
+
+/** Pilihan latihan pekan ini. Bisa diganti sampai laganya dimainkan. */
+export function Training({ league, onPick }: { league: League; onPick: (id: FocusId) => void }) {
+  const chosen = league.focus[league.round];
+  return (
+    <section>
+      <div className="mb-2 flex items-baseline justify-between gap-3">
+        <h3 className="font-display text-xl font-bold uppercase">Latihan pekan ini</h3>
+        <span className={`text-sm ${chosen ? "text-muted" : "text-signal"}`}>{chosen ? "Bisa diganti sebelum laga" : "Pilih satu sebelum laga"}</span>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {FOCUS.map((f) => (
+          <button
+            key={f.id}
+            onClick={() => onPick(f.id)}
+            aria-pressed={chosen === f.id}
+            className={`border px-3 py-2.5 text-left transition ${chosen === f.id ? "border-signal bg-panel-2" : "border-line bg-panel hover:border-muted"}`}
+          >
+            <div className="font-display text-lg font-bold uppercase leading-tight">{f.name}</div>
+            <div className="mt-0.5 text-sm leading-snug text-muted">{f.effect}</div>
+          </button>
+        ))}
       </div>
     </section>
   );

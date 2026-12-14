@@ -5,7 +5,7 @@ import { OPPONENT_STYLES } from "@/coach/tactics";
 import { simulateFull } from "@/sim/match";
 import type { TeamId } from "@/sim/types";
 import { kitsClash, type MatchSetup, STADIUMS } from "./setup";
-import { defaultLineup, orderForFormation, TEAMS, teamById, toPlayerInput } from "./teams";
+import { type Bonus, defaultLineup, orderForFormation, TEAMS, teamById, toPlayerInput, withBonus } from "./teams";
 
 export interface Fixture {
   home: string;
@@ -26,6 +26,16 @@ export interface News {
   source: "ai" | "kode";
 }
 
+export type FocusId = "fisik" | "tembakan" | "umpan" | "kiper";
+
+/** Menu latihan mingguan. Hasilnya menetap sampai akhir musim. */
+export const FOCUS: { id: FocusId; name: string; effect: string; bonus: Bonus }[] = [
+  { id: "fisik", name: "Fisik", effect: "Kecepatan +1, stamina +2", bonus: { pace: 1, stamina: 2 } },
+  { id: "tembakan", name: "Tembakan", effect: "Tembakan +3", bonus: { shooting: 3 } },
+  { id: "umpan", name: "Umpan", effect: "Umpan +3", bonus: { passing: 3 } },
+  { id: "kiper", name: "Kiper", effect: "Penyelamatan +3", bonus: { keeping: 3 } },
+];
+
 export interface League {
   version: 1;
   teamId: string;
@@ -36,6 +46,8 @@ export interface League {
   round: number;
   results: Result[];
   lineup: { starters: string[]; bench: string[] };
+  /** Fokus latihan pilihan pelatih sebelum tiap pekan (kosong = belum memilih). */
+  focus: Record<number, FocusId>;
   /** Koran per pekan. */
   news: Record<number, News>;
 }
@@ -85,7 +97,7 @@ function shuffle<T>(list: T[], seed: number): T[] {
 export function createLeague(teamId: string, opts: { minutes: number; double: boolean; seed: number }): League {
   const single = roundRobin(shuffle(TEAMS.map((t) => t.id), opts.seed));
   const fixtures = opts.double ? [...single, ...single.map((r) => r.map((f) => ({ home: f.away, away: f.home })))] : single;
-  return { version: 1, teamId, minutes: opts.minutes, seed: opts.seed, fixtures, round: 0, results: [], lineup: defaultLineup(teamById(teamId)), news: {} };
+  return { version: 1, teamId, minutes: opts.minutes, seed: opts.seed, fixtures, round: 0, results: [], lineup: defaultLineup(teamById(teamId)), focus: {}, news: {} };
 }
 
 export const isFinished = (l: League) => l.round >= l.fixtures.length;
@@ -93,6 +105,23 @@ export const userFixture = (l: League, round = l.round): Fixture | undefined => 
 
 /** Benih simulasi untuk satu laga: sama setiap kali, jadi laga yang diulang tidak bisa "dikocok". */
 export const matchSeed = (l: League, round: number, index: number) => (Math.imul(l.seed + 1, 2654435761) + round * 7919 + index * 104729) >>> 0;
+
+/** Tim lawan juga berlatih tiap pekan; fokusnya acak tetapi tetap untuk benih yang sama. */
+function focusOf(l: League, teamId: string, round: number): FocusId | undefined {
+  if (teamId === l.teamId) return l.focus[round];
+  const team = TEAMS.findIndex((t) => t.id === teamId);
+  return FOCUS[(Math.imul(l.seed + team * 101 + 7, 2654435761 + round * 48271) >>> 8) % FOCUS.length].id;
+}
+
+/** Jumlah hasil latihan satu tim sampai pekan ini. */
+export function bonusOf(l: League, teamId: string, round = l.round): Bonus {
+  const total: Bonus = {};
+  for (let r = 0; r <= round; r++) {
+    const gain = FOCUS.find((f) => f.id === focusOf(l, teamId, r))?.bonus ?? {};
+    for (const [k, v] of Object.entries(gain) as [keyof Bonus, number][]) total[k] = (total[k] ?? 0) + v;
+  }
+  return total;
+}
 
 /** Pilih jersey: tuan rumah memakai jersey kandang, tamu menyesuaikan jika bentrok. */
 export function autoKits(homeId: string, awayId: string): { home: 0 | 1; away: 0 | 1 } {
@@ -110,8 +139,8 @@ export function leagueMatchSetup(l: League): MatchSetup | null {
   const kits = autoKits(f.home, f.away);
   const [mine, theirs] = f.home === l.teamId ? [kits.home, kits.away] : [kits.away, kits.home];
   return {
-    home: { teamId: l.teamId, kit: mine, ...l.lineup },
-    away: { teamId: oppId, kit: theirs, styleId: styleOf(oppId).id, ...defaultLineup(teamById(oppId)) },
+    home: { teamId: l.teamId, kit: mine, ...l.lineup, bonus: bonusOf(l, l.teamId) },
+    away: { teamId: oppId, kit: theirs, styleId: styleOf(oppId).id, ...defaultLineup(teamById(oppId)), bonus: bonusOf(l, oppId) },
     stadiumId: homeStadium(f.home),
     minutes: l.minutes,
   };
@@ -120,7 +149,7 @@ export function leagueMatchSetup(l: League): MatchSetup | null {
 /** Laga antar tim AI dimainkan sungguhan oleh mesin simulasi, hanya tanpa tampilan. */
 function simulateFixture(l: League, f: Fixture, round: number, index: number): Result {
   const inputs = (id: string) => {
-    const team = teamById(id);
+    const team = withBonus(teamById(id), bonusOf(l, id, round));
     const { starters } = defaultLineup(team);
     return orderForFormation(starters.map((s) => team.squad.find((p) => p.id === s)!)).map(toPlayerInput);
   };
@@ -221,7 +250,8 @@ export function parseLeague(raw: string | null): League | null {
       Array.isArray(l.lineup?.starters) &&
       typeof l.news === "object" &&
       l.news !== null;
-    return ok ? l : null;
+    // Simpanan dari versi sebelum ada latihan tetap bisa dilanjutkan.
+    return ok ? { ...l, focus: l.focus ?? {} } : null;
   } catch {
     return null;
   }

@@ -7,6 +7,7 @@ import { type Mesh, PerspectiveCamera, Vector3 } from "three";
 import { makeBallTexture } from "./ballTexture";
 import type { Cheer } from "./Crowd";
 import type { StadiumPreset } from "@/game/setup";
+import { isTouchDevice } from "@/lib/device";
 import { BALL_RADIUS, HALF_LENGTH } from "@/sim/constants";
 import type { MatchEvent, MatchState, Role, TeamId } from "@/sim/types";
 import MatchPlayer, { type TeamLook } from "./MatchPlayer";
@@ -234,9 +235,12 @@ function MatchScene({ view, controlsRef, onHud, looks, stadium }: Props) {
     [looks],
   );
   const cheerRef = useRef<Cheer>({ home: 0, away: 0, goals: { home: 0, away: 0 } });
+  // HP: resolusi, bayangan, dan jumlah penonton dikurangi agar tetap lancar dan tidak cepat panas.
+  const light = useMemo(() => isTouchDevice(), []);
+  const preset = useMemo(() => (light ? { ...stadium, crowd: stadium.crowd * 0.55 } : stadium), [light, stadium]);
 
   return (
-    <Canvas shadows="percentage" dpr={[1, 2]} camera={{ fov: 42, near: 0.5, far: 300, position: [0, 18, 30] }}>
+    <Canvas shadows="percentage" dpr={light ? [1, 1.5] : [1, 2]} camera={{ fov: 42, near: 0.5, far: 300, position: [0, 18, 30] }}>
       <color attach="background" args={[stadium.sky]} />
       <fog attach="fog" args={[stadium.sky, 60, 140]} />
       <hemisphereLight args={[stadium.hemiSky, stadium.hemiGround, stadium.hemiIntensity]} />
@@ -246,7 +250,7 @@ function MatchScene({ view, controlsRef, onHud, looks, stadium }: Props) {
         intensity={stadium.sunIntensity}
         color={stadium.sunColor}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={light ? [1024, 1024] : [2048, 2048]}
         shadow-camera-left={-34}
         shadow-camera-right={34}
         shadow-camera-top={26}
@@ -259,7 +263,7 @@ function MatchScene({ view, controlsRef, onHud, looks, stadium }: Props) {
       <Pitch grass={stadium.grass} />
       <Stadium
         cheerRef={cheerRef}
-        preset={stadium}
+        preset={preset}
         colors={fanColors}
         crests={[looks.home.teamId, looks.away.teamId]}
       />

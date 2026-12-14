@@ -1,6 +1,7 @@
 // Uji Mode Liga: jadwal, klasemen, satu musim penuh, penyimpanan, dan pemeriksa berita.
 import { composeNews, fallbackNews, newsInput, newsProblem, parseNews } from "../src/coach/news";
-import { autoKits, createLeague, finishRound, isFinished, simulateOthers, leagueMatchSetup, parseLeague, standings, topScorers } from "../src/game/league";
+import { autoKits, bonusOf, createLeague, finishRound, isFinished, simulateOthers, leagueMatchSetup, parseLeague, standings, topScorers } from "../src/game/league";
+import { matchInfo } from "../src/game/matchInfo";
 import { kitsClash, lineupProblem } from "../src/game/setup";
 import { TEAMS, teamById } from "../src/game/teams";
 
@@ -49,6 +50,19 @@ check(
   TEAMS.every((a) => TEAMS.every((b) => a === b || ((k) => !kitsClash(a.kits[k.home], b.kits[k.away]))(autoKits(a.id, b.id)))),
   "Jersey tidak pernah bentrok untuk semua pasangan tim",
 );
+
+// Latihan mingguan
+const lt = { ...l0, focus: { 0: "tembakan" as const } };
+const trained = matchInfo(leagueMatchSetup(lt)!).home.team.squad;
+const plain = teamById("bakso").squad;
+check(trained.every((p, i) => p.shooting === Math.min(97, plain[i].shooting + 3) && p.passing === plain[i].passing), "Latihan tembakan menaikkan tembakan saja");
+check(matchInfo(leagueMatchSetup(l0)!).home.team.squad.every((p, i) => p.shooting === plain[i].shooting), "Tanpa memilih latihan, kemampuan tidak berubah");
+const total = (id: string) => Object.values(bonusOf({ ...l0, round: 4 }, id)).reduce((a, b) => a + b, 0);
+check(TEAMS.filter((t) => t.id !== "bakso").every((t) => total(t.id) === 15), "Tiap lawan berlatih setiap pekan dengan porsi yang sama");
+check(JSON.stringify(simulateOthers(lt)) === JSON.stringify(simulateOthers(l0)), "Latihan kita tidak mengubah laga tim lain");
+const old = JSON.parse(JSON.stringify(l0));
+delete old.focus;
+check(parseLeague(JSON.stringify(old))?.focus !== undefined, "Simpanan versi lama tetap bisa dilanjutkan");
 
 // Keseimbangan: tidak boleh ada tim yang nyaris selalu juara atau juru kunci.
 const champs = new Map<string, number>();

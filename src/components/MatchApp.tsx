@@ -10,6 +10,7 @@ import type { NeuralBrain } from "@/sim/neural";
 import type { TeamId } from "@/sim/types";
 import CoachPanel, { type CoachMessage } from "./coach/CoachPanel";
 import { CommentatorVoice, hasIndonesianVoice, onVoicesChanged } from "./match/commentatorVoice";
+import FirstMatchGuide, { useFirstMatchGuide } from "./match/FirstMatchGuide";
 import Hud from "./match/Hud";
 import MatchScene, { type Controls, type HudData } from "./match/MatchScene";
 import { SimView } from "./match/simView";
@@ -67,7 +68,8 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
     });
   }, [info, setup, seed, round, duration, style, neural]);
 
-  const [controls, setControls] = useState<Controls>({ paused: false, speed: 1, camera: "tv" });
+  const [guideOpen, closeGuide] = useFirstMatchGuide();
+  const [controls, setControls] = useState<Controls>({ paused: guideOpen, speed: 1, camera: "tv" });
   const [hud, setHud] = useState<HudData | null>(null);
   const [showStats, setShowStats] = useState(false);
   const [showSubs, setShowSubs] = useState(false);
@@ -479,6 +481,14 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
             onSend={sendInstruction}
           />
         </aside>
+      )}
+      {guideOpen && (
+        <FirstMatchGuide
+          onClose={() => {
+            closeGuide();
+            setControls((c) => ({ ...c, paused: false }));
+          }}
+        />
       )}
     </main>
   );

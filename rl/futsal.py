@@ -32,6 +32,10 @@ LINE_SHIFT, THROUGH = 0.28, 0.0
 # Beda kecepatan mengejar antara pressing 0 dan 1; jarak lawan (meter) saat tim sabar sudah melepas bola lebih awal;
 # beda keberanian menembak antara gaya sabar dan langsung.
 PRESS_SLOPE, ESCAPE, SHOT_SLOPE = 0.25, 0.0, 0.35
+# Batu-gunting-kertas, dalam detik saat lawan "terlewati" (tidak bisa mengejar atau merebut):
+# WRONGFOOT: umpan tim sabar melewati lawan ber-pressing tinggi di dekat pengumpan.
+# BEHIND: umpan tim langsung membuat bek bergaris tinggi terlambat berbalik.
+WRONGFOOT, BEHIND = 0.0, 0.0
 
 BASE = torch.tensor([[0.03, 0.0], [0.24, -0.45], [0.24, 0.45], [0.47, 0.0], [0.70, 0.0]])
 
@@ -311,13 +315,21 @@ class Futsal:
         tm = self.team[o]
         self.shot_t = torch.where(shot, self.t, self.shot_t)
         self.shot_team = torch.where(shot, tm, self.shot_team)
+        passed = (m & (kind == 2))[:, None] & (self.team != tm[:, None])
+        style, rival = self.tac[self.i, tm, 3], self.tac[self.i, 1 - tm]
+        pressed = (0.5 - style).clamp_min(0) * 2 * (rival[:, 1] - 0.5).clamp_min(0) * 2 * flat(WRONGFOOT)
+        near = passed & ~self.gk & ((self.pos - p[:, None]).norm(dim=-1) < 4)
+        self.cd = torch.where(near, torch.maximum(self.cd, pressed[:, None]), self.cd)
+        turned = (style - 0.5).clamp_min(0) * 2 * (rival[:, 0] - 0.5).clamp_min(0) * 2 * flat(BEHIND)
+        backs = passed & ((self.slot == 1) | (self.slot == 2))
+        self.cd = torch.where(backs, torch.maximum(self.cd, turned[:, None]), self.cd)
         self.stats["shots"][self.i, tm] += shot.float()
         self.stats["passes"][self.i, tm] += (m & (kind == 2)).float()
 
     def step(self, neural=None, move=None, kick=None):
         """Satu langkah fisika (1/60 detik).
 
-        neural: mask (10,) pemain yang dikendalikan jaringan saraf. move (N,10) & kick (N,10): aksinya.
+        neural: mask (10,) atau (N, 10) pemain yang dikendalikan jaringan saraf. move (N,10) & kick (N,10): aksinya.
         kick hanya diberikan di langkah pertama tiap keputusan.
         Mengembalikan gol (N,): +1 untuk home, -1 untuk away, 0 tidak ada.
         """
@@ -331,7 +343,7 @@ class Futsal:
         kind, direction, speed = self.rule_onball(o)
         rethink = ready
         if neural is not None:
-            mine = neural[o]
+            mine = neural[o] if neural.dim() == 1 else self.gather(neural, o)
             rethink = ready & ~mine
             if kick is None:
                 ready = ready & ~mine
@@ -359,7 +371,7 @@ class Futsal:
             go = self.dirs[move] * self.dir[None, :, None]
             nspd = self.move_speed[move]
             nspd = torch.where(own, nspd.clamp_max(DRIBBLE_SPEED), nspd)
-            target = torch.where(neural[:, None], self.pos + go * 3, target)
+            target = torch.where(neural[..., None], self.pos + go * 3, target)
             spd = torch.where(neural, nspd, spd)
         self.run(target, spd)
         self.separate()

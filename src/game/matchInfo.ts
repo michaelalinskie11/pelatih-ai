@@ -1,8 +1,8 @@
 // Informasi tim yang dipakai tampilan pertandingan, diturunkan dari MatchSetup.
 
 import type { TeamId } from "@/sim/types";
-import { keeperShirt, kitOf, type MatchSetup } from "./setup";
-import { type PlayerProfile, type TeamProfile, teamById } from "./teams";
+import { keeperShirt, kitOf, type MatchSetup, type TeamSetup } from "./setup";
+import { type PlayerProfile, type TeamProfile, teamById, withBonus } from "./teams";
 
 export interface SideInfo {
   team: TeamProfile;
@@ -19,11 +19,11 @@ export type MatchInfo = Record<TeamId, SideInfo>;
 export function matchInfo(setup: MatchSetup): MatchInfo {
   const homeKit = kitOf(setup.home);
   const awayKit = kitOf(setup.away);
-  const side = (teamId: string, kit: typeof homeKit, other: typeof homeKit): SideInfo => {
-    const team = teamById(teamId);
+  const side = (who: TeamSetup, kit: typeof homeKit, other: typeof homeKit): SideInfo => {
+    const team = withBonus(teamById(who.teamId), who.bonus);
     return { team, name: team.name, short: team.short, ...kit, keeperShirt: keeperShirt(kit, other) };
   };
-  return { home: side(setup.home.teamId, homeKit, awayKit), away: side(setup.away.teamId, awayKit, homeKit) };
+  return { home: side(setup.home, homeKit, awayKit), away: side(setup.away, awayKit, homeKit) };
 }
 
 /** Pemain dari ID simulasi ("home-9") → profil pemain. */

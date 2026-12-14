@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { finishRound, isFinished, type League, leagueMatchSetup, loadLeague, matchSeed, type Result, saveLeague } from "@/game/league";
 import { defaultSetup, type MatchSetup } from "@/game/setup";
+import { hasWebGL } from "@/lib/device";
 import Academy, { type NeuralSides } from "./academy/Academy";
 import LeagueHub from "./league/LeagueHub";
 import LeagueSetup from "./league/LeagueSetup";
@@ -14,6 +15,7 @@ type Screen = "depan" | "persahabatan" | "liga" | "laga" | "laga-liga" | "akadem
 
 /** Alur aplikasi: layar depan -> persahabatan (menu -> laga) atau liga (markas -> laga -> markas). */
 export default function AppRoot() {
+  const [supported] = useState(hasWebGL);
   const [screen, setScreen] = useState<Screen>("depan");
   const [setup, setSetup] = useState<MatchSetup>(() => defaultSetup());
   const [matchNo, setMatchNo] = useState(1);
@@ -43,6 +45,16 @@ export default function AppRoot() {
 
   const updateLeague = useCallback((fn: (l: League) => League) => setLeague((l) => (l ? fn(l) : l)), []);
 
+  if (!supported) {
+    return (
+      <main className="fixed inset-0 flex items-center justify-center bg-ink px-6">
+        <div className="max-w-lg border-l-4 border-signal bg-panel px-7 py-6">
+          <h1 className="font-display text-4xl font-extrabold uppercase leading-none">Browser belum mendukung 3D</h1>
+          <p className="mt-4 leading-relaxed">Permainan ini butuh WebGL 2. Coba perbarui browsermu, aktifkan akselerasi perangkat keras di pengaturannya, atau buka lewat Chrome atau Edge terbaru.</p>
+        </div>
+      </main>
+    );
+  }
   if (screen === "persahabatan") {
     return (
       <MatchMenu

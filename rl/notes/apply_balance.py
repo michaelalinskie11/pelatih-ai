@@ -1,7 +1,11 @@
-"""Pasang aturan penyeimbang di TypeScript & PyTorch. Pemakaian: python ts_balance.py '{"DRAIN":0.1,...}'"""
+"""Pasang hasil rl/balance_search.py ke kedua mesin (TypeScript & PyTorch).
+
+    python rl/notes/apply_balance.py rl/runs/balance.json
+"""
 import io, json, re, sys
-ROOT = "C:/Users/MICHAEL/OneDrive/Documents/projekan/pelatih-ai/"
-K = json.loads(sys.argv[1])
+import pathlib
+ROOT = str(pathlib.Path(__file__).resolve().parents[2]) + "/"
+K = json.load(open(sys.argv[1]))["knobs"]
 
 
 def load(n):
@@ -38,6 +42,12 @@ export const PRESS_SLOPE = 0;
 export const ESCAPE_DISTANCE = 0;
 /** Beda keberanian menembak dari jauh antara gaya sabar (0) dan langsung (1). */
 export const SHOT_SLOPE = 0;
+/**
+ * Batu-gunting-kertas: lama (detik) lawan "terlewati", yaitu tidak bisa mengejar atau merebut bola.
+ * Umpan tim sabar melewati penekan ber-pressing tinggi; umpan tim langsung membuat bek bergaris tinggi terlambat berbalik.
+ */
+export const WRONGFOOT_TIME = 0;
+export const BEHIND_TIME = 0;
 '''
     b = load("src/sim/brain.ts")
     b = once(b, "  DRIBBLE_SPEED,\n", "  DRIBBLE_SPEED,\n  ESCAPE_DISTANCE,\n")
@@ -66,9 +76,27 @@ function passTarget(s: MatchState, p: Player, r: Player): Vec {
     m = once(m, "STAMINA_DRAIN * staminaDrainFactor(p.attrs) * DT;", "STAMINA_DRAIN * staminaDrainFactor(p.attrs) * pace;")
     m = once(m, "p.stamina += STAMINA_RECOVERY * DT;", "p.stamina += STAMINA_RECOVERY * pace;")
     m = once(m, '  if (p.role !== "GK") {\n    if (speedNow', '  if (p.role !== "GK") {\n    const pace = DT * (FATIGUE_DURATION / s.duration);\n    if (speedNow')
+    m = once(m, "  BALL_RADIUS,\n  BLOCK_RADIUS,", "  BALL_RADIUS,\n  BEHIND_TIME,\n  BLOCK_RADIUS,")
+    m = once(m, "  WALL_BOUNCE,\n}", "  WALL_BOUNCE,\n  WRONGFOOT_TIME,\n}")
+    m = once(m, "function kick(s: MatchState, p: Player, intent: KickIntent) {", '''/** Umpan yang cocok melawan gaya lawan membuat sebagian lawan terlewati sesaat. */
+function wrongFoot(s: MatchState, p: Player) {
+  const above = (x: number) => Math.max(0, x - 0.5) * 2;
+  const mine = s.tactics[p.team].directness;
+  const rival = s.tactics[p.team === "home" ? "away" : "home"];
+  const pressers = above(1 - mine) * above(rival.pressing) * WRONGFOOT_TIME;
+  const backs = above(mine) * above(rival.defensiveLine) * BEHIND_TIME;
+  for (const o of s.players) {
+    if (o.team === p.team || o.role === "GK") continue;
+    if (dist(o.pos, p.pos) < 4) o.cooldown = Math.max(o.cooldown, pressers);
+    if (o.role === "DEF") o.cooldown = Math.max(o.cooldown, backs);
+  }
+}
+
+function kick(s: MatchState, p: Player, intent: KickIntent) {''')
+    m = once(m, "    s.stats[p.team].passes++;\n", "    s.stats[p.team].passes++;\n    wrongFoot(s, p);\n")
     save("src/sim/match.ts", m)
 
-for ts, py in [("STAMINA_DRAIN", "DRAIN"), ("TIRED_SPEED_FACTOR", "TIRED"), ("LINE_SHIFT", "LINE_SHIFT"), ("THROUGH_BALL", "THROUGH"), ("PRESS_SLOPE", "PRESS_SLOPE"), ("ESCAPE_DISTANCE", "ESCAPE"), ("SHOT_SLOPE", "SHOT_SLOPE")]:
+for ts, py in [("STAMINA_DRAIN", "DRAIN"), ("TIRED_SPEED_FACTOR", "TIRED"), ("LINE_SHIFT", "LINE_SHIFT"), ("THROUGH_BALL", "THROUGH"), ("PRESS_SLOPE", "PRESS_SLOPE"), ("ESCAPE_DISTANCE", "ESCAPE"), ("SHOT_SLOPE", "SHOT_SLOPE"), ("WRONGFOOT_TIME", "WRONGFOOT"), ("BEHIND_TIME", "BEHIND")]:
     c, n = re.subn(rf"(export const {ts} = )[-0-9.]+;", rf"\g<1>{K[py]};", c)
     assert n == 1, ts
 save("src/sim/constants.ts", c)
@@ -76,6 +104,7 @@ f = load("rl/futsal.py")
 f, n1 = re.subn(r"SPRINT_AT, DRAIN, RECOVER, TIRED = .*", f"SPRINT_AT, DRAIN, RECOVER, TIRED = 4.6, {K['DRAIN']}, 0.012, {K['TIRED']}", f)
 f, n2 = re.subn(r"LINE_SHIFT, THROUGH = .*", f"LINE_SHIFT, THROUGH = {K['LINE_SHIFT']}, {float(K['THROUGH'])}", f)
 f, n3 = re.subn(r"PRESS_SLOPE, ESCAPE, SHOT_SLOPE = .*", f"PRESS_SLOPE, ESCAPE, SHOT_SLOPE = {K['PRESS_SLOPE']}, {float(K['ESCAPE'])}, {float(K['SHOT_SLOPE'])}", f)
-assert (n1, n2, n3) == (1, 1, 1)
+f, n4 = re.subn(r"WRONGFOOT, BEHIND = .*", f"WRONGFOOT, BEHIND = {float(K['WRONGFOOT'])}, {float(K['BEHIND'])}", f)
+assert (n1, n2, n3, n4) == (1, 1, 1, 1)
 save("rl/futsal.py", f)
 print("terpasang", K)

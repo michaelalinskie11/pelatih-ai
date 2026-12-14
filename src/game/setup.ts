@@ -1,7 +1,7 @@
 // Pengaturan satu pertandingan (hasil dari menu sebelum kickoff).
 
 import { OPPONENT_STYLES } from "@/coach/tactics";
-import { defaultLineup, type Kit, TEAMS, teamById } from "./teams";
+import { type Bonus, defaultLineup, type Kit, TEAMS, teamById } from "./teams";
 
 export interface StadiumPreset {
   id: string;
@@ -89,6 +89,8 @@ export interface TeamSetup {
   /** Tepat 5 ID pemain (1 kiper + 4 pemain lapangan). */
   starters: string[];
   bench: string[];
+  /** Hasil latihan di Mode Liga. */
+  bonus?: Bonus;
 }
 
 export interface MatchSetup {

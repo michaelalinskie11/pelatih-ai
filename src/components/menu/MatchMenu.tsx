@@ -4,7 +4,7 @@ import Crest from "@/components/Crest";
 import { useState } from "react";
 import { OPPONENT_STYLES } from "@/coach/tactics";
 import { DURATIONS, keeperShirt, kitOf, kitsClash, lineupProblem, type MatchSetup, STADIUMS } from "@/game/setup";
-import { defaultLineup, type Kit, orderForFormation, overall, type PlayerProfile, TEAMS, teamById } from "@/game/teams";
+import { defaultLineup, type Kit, orderForFormation, overall, type PlayerProfile, TEAMS, teamById, withBonus } from "@/game/teams";
 import type { Role } from "@/sim/types";
 import TopBar from "./TopBar";
 
@@ -176,7 +176,7 @@ function AttrCell({ value }: { value: number }) {
 }
 
 export function SquadStep({ setup, setSetup }: StepProps) {
-  const team = teamById(setup.home.teamId);
+  const team = withBonus(teamById(setup.home.teamId), setup.home.bonus);
   const starters = new Set(setup.home.starters);
 
   const toggle = (p: PlayerProfile) => {

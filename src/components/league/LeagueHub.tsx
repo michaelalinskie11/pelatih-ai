@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { fallbackNews, newsInput } from "@/coach/news";
-import { isFinished, type League, type News } from "@/game/league";
+import { bonusOf, isFinished, type League, type News } from "@/game/league";
 import { lineupProblem } from "@/game/setup";
 import { SquadStep } from "../menu/MatchMenu";
 import TopBar from "../menu/TopBar";
 import Newspaper from "./Newspaper";
-import { MatchLine, NextMatch, Scorers, SeasonEnd, Table, Welcome } from "./parts";
+import { MatchLine, NextMatch, Scorers, SeasonEnd, Table, Training, Welcome } from "./parts";
 
 interface Props {
   league: League;
@@ -82,6 +82,7 @@ export default function LeagueHub({ league, onChange, onHome, onPlay, onNewSeaso
           <div className="grid gap-8 xl:grid-cols-[1.25fr_1fr]">
             <div className="min-w-0 space-y-8">
               {finished ? <SeasonEnd league={league} /> : <NextMatch league={league} />}
+              {!finished && <Training league={league} onPick={(id) => onChange((l) => ({ ...l, focus: { ...l.focus, [l.round]: id } }))} />}
               <Table league={league} />
             </div>
             <div className="space-y-8">
@@ -120,7 +121,7 @@ export default function LeagueHub({ league, onChange, onHome, onPlay, onNewSeaso
         {tab === "skuad" && (
           <SquadStep
             setup={{
-              home: { teamId: league.teamId, kit: 0, ...league.lineup },
+              home: { teamId: league.teamId, kit: 0, ...league.lineup, bonus: bonusOf(league, league.teamId) },
               away: { teamId: league.teamId, kit: 1, styleId: "", starters: [], bench: [] },
               stadiumId: "",
               minutes: league.minutes,

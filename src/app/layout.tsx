@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Barlow, Barlow_Condensed } from "next/font/google";
 import "./globals.css";
 
@@ -17,8 +17,12 @@ const body = Barlow({
 
 export const metadata: Metadata = {
   title: "Pelatih AI: Liga Jajanan",
-  description: "Simulator taktik futsal 3D dengan asisten pelatih AI.",
+  description: "Futsal 3D di browser. Latih tim lewat bahasa sehari-hari, atau lawan AI yang belajar futsal sendiri dari nol.",
+  openGraph: { type: "website", locale: "id_ID", siteName: "Pelatih AI" },
+  appleWebApp: { title: "Pelatih AI", statusBarStyle: "black-translucent" },
 };
+
+export const viewport: Viewport = { themeColor: "#0a0f1a" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
