@@ -27,6 +27,11 @@ KICK_CD, STEAL_RATE = 0.35, 2.4
 # Penutup celah yang ditemukan otak RL pertama, lihat penjelasan di src/sim/constants.ts.
 SHOT_CD, BLOCK_R, GK_STEAL, GK_RUSH, MAX_SHOT = 0.9, 0.5, 5.0, 6.5, 15.0
 SPRINT_AT, DRAIN, RECOVER, TIRED = 4.6, 0.022, 0.012, 0.68
+# Penyeimbang taktik: pengaruh garis pertahanan, dan umpan terobosan (meter) untuk tim yang bermain langsung.
+LINE_SHIFT, THROUGH = 0.28, 0.0
+# Beda kecepatan mengejar antara pressing 0 dan 1; jarak lawan (meter) saat tim sabar sudah melepas bola lebih awal;
+# beda keberanian menembak antara gaya sabar dan langsung.
+PRESS_SLOPE, ESCAPE, SHOT_SLOPE = 0.25, 0.0, 0.35
 
 BASE = torch.tensor([[0.03, 0.0], [0.24, -0.45], [0.24, 0.45], [0.47, 0.0], [0.70, 0.0]])
 
@@ -40,6 +45,11 @@ SHOT_AIM = (-0.75, 0.0, 0.75)
 FRAME_SKIP = 8
 # Banyaknya angka yang dilihat satu pemain (lihat observe()).
 OBS = 4 + 2 + 2 + 1 + 3 + 4 + 2 + 2 + 2 + 2 + 1 + 1 + 8 + 8 + 4 + 4 + 10 + 10
+
+
+def flat(knob):
+    """Angka penyeimbang biasanya satu bilangan; rl/balance_search.py memberinya per laga, berbentuk (N, 1)."""
+    return knob if isinstance(knob, float) else knob[:, 0]
 
 
 def norm(v, eps=1e-9):
@@ -168,7 +178,7 @@ class Futsal:
         has = self.owner >= 0
         ours = has[:, None] & (self.team[self.owner.clamp_min(0)][:, None] == self.team)
 
-        x = self.base[:, 0] + (bx - 0.5) * 0.55 + (tac[..., 0] - 0.5) * torch.where(self.slot == 4, 0.12, 0.28)
+        x = self.base[:, 0] + (bx - 0.5) * 0.55 + (tac[..., 0] - 0.5) * torch.where(self.slot == 4, 0.12, LINE_SHIFT)
         x = x + ours * torch.where((self.slot == 1) | (self.slot == 2), 0.06, 0.12)
         width = torch.where(ours, 0.55 + tac[..., 2] * 0.9, 0.8)
         y = self.base[:, 1] * width + by * 0.3
@@ -198,7 +208,7 @@ class Futsal:
         second = ((tac[..., 1] > 0.55) & (bx > 0.5)) | (bx < 0.33)
         chase = ~ours & (d < 1e5) & ((rank == 0) | ((rank == 1) & second))
         target = torch.where(chase[..., None], (self.bpos + self.bvel * 0.3)[:, None], target)
-        speed = torch.where(chase, P_SPEED * (0.75 + tac[..., 1] * 0.25), speed)
+        speed = torch.where(chase, P_SPEED * (0.875 + (tac[..., 1] - 0.5) * PRESS_SLOPE), speed)
 
         # Kiper: di garis antara bola dan gawang, atau menyambar bola bebas di dekatnya.
         goal = torch.stack([-self.dir * HALF_L, torch.zeros_like(self.dir)], -1)
@@ -219,6 +229,10 @@ class Futsal:
         mates, opps = self.mates[o], self.opps[o]
         lead = self.gather(self.pos, mates) + self.gather(self.vel, mates) * 0.4
         op = self.gather(self.pos, opps)
+        # Tim yang bermain langsung mengirim bola ke ruang di depan gelandang & penyerangnya, bukan ke kakinya.
+        push = (self.tac[self.i, self.team[o], 3] - 0.5).clamp_min(0)[:, None] * 2 * THROUGH * (self.slot[mates] >= 3)
+        ahead = (lead[..., 0] + self.dir[o][:, None] * push).clamp(-HALF_L + 4, HALF_L - 4)
+        lead = torch.stack([torch.where(push > 0, ahead, lead[..., 0]), lead[..., 1]], -1)
         d = (lead - p[:, None]).norm(dim=-1)
         lane = seg_dist(op[:, None], p[:, None, None], lead[:, :, None]).amin(-1).clamp_max(3) / 3
         space = (op[:, None] - lead[:, :, None]).norm(dim=-1).amin(-1).clamp_max(4) / 4
@@ -230,7 +244,7 @@ class Futsal:
         to_goal = (goal - p).norm(dim=-1)
 
         blockers = ((seg_dist(op, p[:, None], goal[:, None]) < 0.9) & ~self.gk[opps]).any(-1)
-        chance = torch.where(blockers, 0.05, torch.where(to_goal < 6, 0.9, 0.4 + direct * 0.35))
+        chance = torch.where(blockers, 0.05, torch.where(to_goal < 6, 0.9, 0.575 + (direct - 0.5) * flat(SHOT_SLOPE)))
         shoot = ~keeper & (to_goal < 8 + direct * 6) & (p[:, 1].abs() < 8) & (self.rand() < chance)
         # Arahkan ke sudut yang jauh dari kiper.
         corner = torch.where(self.pos[self.i, 5 - 5 * self.team[o], 1] > 0, -1.0, 1.0)
@@ -244,7 +258,7 @@ class Futsal:
         score = torch.where((d < 3) | (d > 22) | unsafe, -1e9, score)
         best, k = score.max(-1)
         press = (op - p[:, None]).norm(dim=-1).amin(-1)
-        want = keeper | ((best > 0.2) & (press < 2.2)) | ((best > 0.75) & (self.rand() < 0.45 + direct * 0.2))
+        want = keeper | ((best > 0.2) & (press < 2.2 + (0.5 - direct).clamp_min(0) * 2 * flat(ESCAPE))) | ((best > 0.75) & (self.rand() < 0.45 + direct * 0.2))
         do_pass = want & (best > -1e8)
         p_dir, p_speed = self.pass_vec(o, p, lead[self.i, k])
 

@@ -1,0 +1,2 @@
+# Skrip Linux harus tetap memakai akhir baris LF, juga di Windows.
+*.sh text eol=lf
