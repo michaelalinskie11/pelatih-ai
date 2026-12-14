@@ -81,7 +81,7 @@ export const OPPONENT_STYLES: OpponentStyle[] = [
     emoji: "🔥",
     desc: "Menekan habis-habisan dengan garis pertahanan tinggi",
     tactics: { defensiveLine: 0.85, pressing: 0.92, width: 0.55, directness: 0.6 },
-    counter: "balas menekan dengan garis pertahanan dan pressing tinggi; bertahan dalam justru memberi mereka ruang",
+    counter: "pressing tinggi dengan formasi rapat dan umpan pendek yang sabar; umpan langsung justru mudah mereka potong",
   },
   {
     id: "parkir-bus",
@@ -89,7 +89,7 @@ export const OPPONENT_STYLES: OpponentStyle[] = [
     emoji: "🚌",
     desc: "Bertahan sangat dalam dan rapat, menunggu kesempatan",
     tactics: { defensiveLine: 0.1, pressing: 0.15, width: 0.3, directness: 0.45 },
-    counter: "kurung mereka dengan garis pertahanan dan pressing tinggi, jangan bermain terlalu sabar",
+    counter: "serang langsung dengan garis pertahanan sedang, tanpa perlu pressing agresif; bermain terlalu sabar justru menguntungkan mereka",
   },
   {
     id: "tiki-taka",
@@ -97,7 +97,7 @@ export const OPPONENT_STYLES: OpponentStyle[] = [
     emoji: "🎯",
     desc: "Umpan pendek sabar dan menguasai bola",
     tactics: { defensiveLine: 0.6, pressing: 0.6, width: 0.6, directness: 0.15 },
-    counter: "tekan tinggi agar umpan pendek mereka terpotong, lalu serang langsung lewat tengah",
+    counter: "garis pertahanan tinggi dan formasi rapat, tetapi jangan pressing agresif karena umpan pendek mereka mudah melewatinya",
   },
   {
     id: "serangan-balik",
@@ -105,7 +105,7 @@ export const OPPONENT_STYLES: OpponentStyle[] = [
     emoji: "⚡",
     desc: "Bertahan dulu lalu menyerang secepat kilat",
     tactics: { defensiveLine: 0.25, pressing: 0.35, width: 0.5, directness: 0.9 },
-    counter: "rebut bola secepatnya dengan garis dan pressing tinggi, lalu serang langsung sebelum mereka kembali",
+    counter: "pressing tinggi dan serangan langsung; bermain sabar atau menunggu memberi mereka waktu untuk menyerang balik",
   },
 ];
 
@@ -116,7 +116,7 @@ export const SELF_TAUGHT: OpponentStyle = {
   emoji: "",
   desc: "Belajar futsal sendiri lewat jutaan percobaan, tanpa diberi aturan",
   tactics: { defensiveLine: 0.5, pressing: 0.5, width: 0.5, directness: 0.5 },
-  counter: "naikkan garis pertahanan dan pressing sejak awal; bermain seimbang membuat tim ini leluasa",
+  counter: "pressing tinggi dan serangan langsung sejak awal; bermain seimbang membuat tim ini leluasa",
 };
 
 /** Gaya lawan menurut ID, termasuk lawan Akademi AI yang tidak muncul di menu. */

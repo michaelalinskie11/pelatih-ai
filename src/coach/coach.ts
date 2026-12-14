@@ -1,11 +1,14 @@
 import "server-only";
 import type { LLMProvider } from "@/lib/ai";
+import { within } from "@/lib/ai/patience";
 import type { Tactics } from "@/sim/types";
 import { codeReply } from "./codeReply";
 import { decideTactics } from "./hints";
 import { LEVEL_NAMES, LEVELS, levelOf, type Level, TACTIC_INFO, TACTIC_KEYS, type TacticKey } from "./tactics";
 
 export const MAX_INSTRUCTION = 200;
+/** Laga terus berjalan selama asisten berpikir, jadi pelatih tidak boleh menunggu lebih lama dari ini. */
+const PATIENCE = 8000;
 
 export interface CoachContext {
   current: Tactics;
@@ -127,9 +130,10 @@ export async function askCoach(instruction: string, ctx: CoachContext, provider:
   ];
 
   let parsed: Record<string, unknown> | null = null;
-  for (let attempt = 0; attempt < 2 && !parsed; attempt++) {
+  const deadline = Date.now() + PATIENCE;
+  for (let attempt = 0; attempt < 2 && !parsed && Date.now() < deadline; attempt++) {
     try {
-      parsed = extractJson(await provider.chat(messages, { json: true, temperature: attempt ? 0.2 : 0.4, maxTokens: 300 }));
+      parsed = extractJson(await within(provider.chat(messages, { json: true, temperature: attempt ? 0.2 : 0.4, maxTokens: 300 }), deadline - Date.now()));
     } catch (err) {
       console.error("Asisten AI gagal:", err instanceof Error ? err.message.slice(0, 300) : err);
     }

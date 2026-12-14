@@ -97,11 +97,20 @@ let linesOk = true;
 for (const a of TEAMS)
   for (const b of TEAMS)
     for (const [us, them] of [[2, 0], [1, 1], [0, 1]])
-      for (let round = 1; round <= 3; round++) {
-        const x = fallbackNews({ ...n, teamId: a.id, oppId: b.id, us, them, round, scorers: [] });
+      for (let variant = 0; variant < 8; variant++) {
+        const x = fallbackNews({ ...n, teamId: a.id, oppId: b.id, us, them, variant, scorers: [] });
         if (a !== b && (x.body.includes("{") || x.headline.length > 60 || !x.body.includes(`${us}-${them}`))) linesOk = false;
       }
 check(linesOk, "Naskah koran lengkap untuk semua tim dan hasil");
+for (const [us, them] of [[2, 0], [1, 1], [0, 1]]) {
+  let s = createLeague("esteh", { minutes: 2, double: false, seed: 12345 });
+  const titles = new Set<string>();
+  for (let r = 0; r < 5; r++) {
+    s = finishRound(s, { us, them, scorers: [] });
+    titles.add(fallbackNews(newsInput(s, r)!).headline);
+  }
+  check(titles.size === 5, `Judul koran tidak berulang dalam semusim (${us}-${them})`);
+}
 const p = parseNews('Judul: "Kuah Panas."\nPembuka: Bakso mendidih.');
 check(p.headline === "Kuah Panas" && p.intro === "Bakso mendidih.", "Jawaban AI diurai dengan benar");
 

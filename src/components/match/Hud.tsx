@@ -335,7 +335,7 @@ export default function Hud(props: Props) {
                 <div className="font-display flex h-12 w-12 shrink-0 items-center justify-center bg-signal text-2xl font-extrabold text-ink">{star.number}</div>
                 <div className="min-w-0">
                   <div className="text-sm text-muted">Pemain terbaik</div>
-                  <div className="truncate font-semibold">
+                  <div className="font-semibold leading-snug">
                     {star.name} <span className="font-normal text-muted">({describeStandout(hud.best)})</span>
                   </div>
                 </div>

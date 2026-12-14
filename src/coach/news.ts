@@ -8,7 +8,7 @@
 import { type League, type News, standings } from "@/game/league";
 import { teamById } from "@/game/teams";
 import { factCheck, type TeamSummary } from "./factcheck";
-import { NEWS_LINES } from "./newsLines";
+import { NEWS_LINES, SHARED_LINES } from "./newsLines";
 
 export interface NewsInput {
   round: number;
@@ -22,6 +22,8 @@ export interface NewsInput {
   position: number;
   points: number;
   leaderId: string;
+  /** Urutan naskah: naik satu tiap kali hasil yang sama (menang/seri/kalah) terjadi lagi di musim ini. */
+  variant: number;
 }
 
 export function newsInput(l: League, round: number): NewsInput | null {
@@ -30,6 +32,8 @@ export function newsInput(l: League, round: number): NewsInput | null {
   const table = standings(l.results.filter((x) => x.round <= round));
   const atHome = r.home === l.teamId;
   const position = table.findIndex((t) => t.teamId === l.teamId);
+  const outcome = (x: typeof r) => Math.sign(x.home === l.teamId ? x.hg - x.ag : x.ag - x.hg);
+  const earlier = l.results.filter((x) => x.round < round && (x.home === l.teamId || x.away === l.teamId) && outcome(x) === outcome(r)).length;
   return {
     round: round + 1,
     totalRounds: l.fixtures.length,
@@ -41,6 +45,7 @@ export function newsInput(l: League, round: number): NewsInput | null {
     position: position + 1,
     points: table[position].points,
     leaderId: table[0].teamId,
+    variant: (l.seed % 97) + earlier,
   };
 }
 
@@ -129,10 +134,11 @@ export function parseNews(raw: string): { headline: string; intro: string } {
 
 export const composeNews = (n: NewsInput, headline: string, intro: string): News => ({ headline, body: `${intro} ${newsFacts(n).join(" ")}`, source: "ai" });
 
-/** Berita dari naskah tulisan tangan. Variasinya bergantung pada pekan, jadi tidak berulang berurutan. */
+/** Berita dari naskah tulisan tangan. Judul baru terulang setelah semua naskah untuk hasil itu terpakai. */
 export function fallbackNews(n: NewsInput): News {
-  const lines = NEWS_LINES[n.teamId][n.us > n.them ? "menang" : n.us < n.them ? "kalah" : "seri"];
-  const [headline, intro] = lines[n.round % lines.length];
+  const outcome = n.us > n.them ? "menang" : n.us < n.them ? "kalah" : "seri";
+  const lines = [...NEWS_LINES[n.teamId][outcome], ...SHARED_LINES[outcome]];
+  const [headline, intro] = lines[n.variant % lines.length];
   return { ...composeNews(n, headline, intro.replaceAll("{lawan}", teamById(n.oppId).name)), source: "kode" };
 }
 

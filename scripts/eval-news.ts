@@ -1,7 +1,7 @@
 // Ukur seberapa sering berita AI lolos pemeriksa. Butuh Ollama menyala: npx tsx scripts/eval-news.ts
 import { NEWS_SYSTEM, type NewsInput, newsProblem, newsPrompt, parseNews } from "../src/coach/news";
 
-const base: NewsInput = { teamId: "esteh", oppId: "kerupuk", leaderId: "cilok", round: 3, totalRounds: 5, us: 2, them: 1, position: 3, points: 7, scorers: ["esteh-9", "esteh-9", "kerupuk-9"] };
+const base: NewsInput = { teamId: "esteh", oppId: "kerupuk", leaderId: "cilok", round: 3, totalRounds: 5, us: 2, them: 1, position: 3, points: 7, variant: 0, scorers: ["esteh-9", "esteh-9", "kerupuk-9"] };
 const cases: NewsInput[] = [
   base,
   { ...base, us: 0, them: 2, scorers: ["kerupuk-9", "kerupuk-11"], points: 1, position: 6 },

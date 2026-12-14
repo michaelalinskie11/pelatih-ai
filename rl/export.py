@@ -40,8 +40,8 @@ def pick(log, minutes):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--name", default="utama")
-    # Dipilih sebagai tingkat kesulitan: pemula, kalah tipis, seimbang, kuat, dan hasil akhir.
-    p.add_argument("--minutes", type=float, nargs="+", default=[0, 2, 4, 7, 15, 45])
+    # Dipilih sebagai tingkat kesulitan: pemula, kalah tipis, menang tipis, kuat, dan dua yang terlalu kuat.
+    p.add_argument("--minutes", type=float, nargs="+", default=[0, 4, 5, 7, 15, 45])
     a = p.parse_args()
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     run = pathlib.Path(__file__).parent / "runs" / a.name

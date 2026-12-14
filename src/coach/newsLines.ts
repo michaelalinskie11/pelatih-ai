@@ -4,6 +4,26 @@
 export type Outcome = "menang" | "seri" | "kalah";
 type Line = [headline: string, intro: string];
 
+/** Naskah yang cocok untuk semua tim, supaya satu musim tidak mengulang judul yang sama. */
+export const SHARED_LINES: Record<Outcome, Line[]> = {
+  menang: [
+    ["Warung Tutup Lebih Awal", "Dagangannya ludes, dan {lawan} cuma kebagian bungkusnya."],
+    ["Tiga Poin Dibungkus, Karetnya Dua", "{lawan} ikut antre, tetapi pesanannya tidak pernah dipanggil."],
+    ["Lawan Pulang Minta Kembalian", "{lawan} datang bawa uang pas dan tetap saja tekor."],
+  ],
+  seri: [
+    ["Patungan, Dapatnya Sama Rata", "{lawan} bayar separuh, separuhnya lagi masih dicari di saku."],
+    ["Dua Sendok, Satu Piring", "Tidak ada yang mau mengalah dengan {lawan}, jadi suapan terakhir dibiarkan dingin."],
+    ["Warung Ramai, Laci Sepi", "Semua orang duduk, {lawan} juga duduk, dan tidak ada yang pesan."],
+  ],
+  kalah: [
+    ["Dagangan Dibawa Pulang Lagi", "{lawan} cuma mencicipi gratisan, lalu pergi membawa tiga poin."],
+    ["Gas Habis Saat Warung Ramai", "Kompornya mati, dan {lawan} sudah buka lapak di seberang jalan."],
+    ["Nota Kosong, Perut Keroncongan", "{lawan} makan paling banyak, dan tagihannya dikirim ke sini."],
+    ["Salah Baca Resep", "Garamnya tertukar gula, dan {lawan} yang paling keras tertawa."],
+  ],
+};
+
 export const NEWS_LINES: Record<string, Record<Outcome, Line[]>> = {
   bakso: {
     menang: [

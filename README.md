@@ -4,11 +4,11 @@ Permainan futsal 3D di browser. Kamu jadi pelatihnya: beri instruksi dengan baha
 
 ![Pesta gol di laga Bakso München melawan Rendang Madrid](docs/gol.jpg)
 
-> **English summary.** A 3D five-a-side football game in the browser. You coach in plain Indonesian, and an LLM assistant turns your words into tactics. Opponents include neural networks trained from scratch with PPO on a custom GPU simulator (16,384 matches in parallel, 1.3 billion decisions in 45 minutes on a laptop RTX 5050). The trained network runs client-side in plain TypeScript. Its first version exploited loopholes in the game rules, which is described below.
+> **English summary.** A 3D five-a-side football game in the browser. You coach in plain Indonesian, and an LLM assistant turns your words into tactics. Opponents include neural networks trained from scratch with PPO on a custom GPU simulator (16,384 matches in parallel, 1.2 billion decisions in 45 minutes on a laptop RTX 5050). The trained network runs client-side in plain TypeScript. An early version exploited loopholes in the game rules, which is described below.
 
 ## Yang bisa dimainkan
 
-- **Liga Jajanan**: musim 5 atau 10 pekan dengan klasemen, top skor, koran mingguan, dan piala. Laga tim lain benar-benar disimulasikan.
+- **Liga Jajanan**: musim 5 atau 10 pekan dengan latihan mingguan, klasemen, top skor, koran, dan piala. Laga tim lain benar-benar disimulasikan.
 - **Laga persahabatan**: atur tim, pemain inti, jersey, stadion, dan gaya main lawan.
 - **Akademi AI**: lawan enam generasi otak AI, dari yang belum pernah berlatih sampai yang berlatih 45 menit.
 
@@ -27,14 +27,17 @@ Empat pemain lapangan berbagi satu jaringan saraf kecil (2 lapis x 128). Setiap 
 | Lama latihan | Menang lawan tim biasa | Rata-rata skor (laga 2 menit) |
 |---|---|---|
 | belum berlatih | 0% | 0 - 6,2 |
-| 4 menit | 27% | 1,0 - 1,4 |
-| 7 menit | 91% | 4,3 - 0,5 |
-| 15 menit | 100% | 9,2 - 0,2 |
-| 45 menit | 100% | 19,9 - 0,1 |
+| 4 menit | 33% | 0,9 - 1,1 |
+| 5 menit | 69% | 1,9 - 0,7 |
+| 7 menit | 99% | 5,4 - 0,4 |
+| 15 menit | 100% | 8,7 - 0,2 |
+| 45 menit | 100% | 12,3 - 0,1 |
 
-Tiap angka berasal dari 1000 laga melawan tim biasa berkecepatan penuh dengan taktik acak.
+Tiap angka berasal dari 1000 laga melawan tim biasa berkecepatan penuh dengan taktik acak. Otak 5 menit dilatih terpisah dari simpanan menit ke-4, supaya ada lawan yang seimbang.
 
-### Tiga masalah yang paling mengajarkan sesuatu
+Taktikmu tetap menentukan. Melawan otak 5 menit, tim yang bermain serba sedang hanya menang 5%. Dengan pressing tinggi, garis tinggi, dan serangan langsung lewat sayap, kemenangannya naik menjadi 44%.
+
+### Lima masalah yang paling mengajarkan sesuatu
 
 **1. AI yang tidak pernah tahu bahwa gol itu ada.** Setelah 219 juta keputusan, otak pertama masih mencetak 0 gol. Ia tidak pernah sampai ke depan gawang, jadi tidak pernah merasakan hadiahnya. Solusinya adalah memulai banyak sesi latihan dari situasi acak, termasuk di dekat gawang lawan. Setelah itu ia menang 58% hanya dalam 7 menit.
 
@@ -42,10 +45,14 @@ Tiap angka berasal dari 1000 laga melawan tim biasa berkecepatan penuh dengan ta
 
 **3. Dua simulasi yang harus sama.** Permainan berjalan di TypeScript, latihannya di PyTorch. Statistik kedua mesin dibandingkan otomatis, dan keluaran jaringan di browser dicocokkan dengan PyTorch (beda terbesar 0,00002).
 
+**4. AI yang hafal satu lawan.** Otak versi sebelumnya menang 20-0 karena hafal pola sepak mula tim biasa. Sekarang 35% latihannya melawan versi lamanya sendiri (self-play). Skornya turun menjadi 12-0, ia mulai mengoper, dan setiap generasi mengalahkan generasi sebelumnya.
+
+**5. Satu taktik yang mengalahkan semuanya.** Garis dan pressing tinggi dulu selalu menang, jadi tidak ada gunanya berpikir. Sebanyak 17 taktik diadu satu sama lain di GPU, lalu aturan seperti stamina dan kecepatan tembakan dicari ulang sampai setiap taktik punya penangkal. Taktik terbaik kini kalah rata-rata 0,26 gol dari penangkalnya. Dalam 12 musim liga simulasi, juaranya tersebar ke lima tim, padahal sebelumnya satu tim juara 10 kali.
+
 ### Batasan yang diketahui
 
-- Otak terkuat terlalu terbiasa dengan satu jenis lawan. Ia hafal pola sepak mula tim biasa, sehingga skornya bisa 20-0.
-- Garis pertahanan dan pressing tinggi adalah taktik terbaik melawan semua gaya, jadi pilihan taktik belum seimbang.
+- Otak yang berlatih 7 menit atau lebih hampir mustahil dikalahkan tim biasa, apa pun taktiknya.
+- Garis pertahanan tinggi masih sedikit lebih menguntungkan daripada garis dalam.
 
 ## AI untuk bahasa, kode untuk aturan
 
@@ -81,6 +88,12 @@ bash rl/run.sh export.py        # kirim otaknya ke permainan
 npx tsx scripts/test-neural.ts  # pastikan hasilnya sama di browser
 ```
 
+### Menjalankan tes
+
+```bash
+npm test
+```
+
 ## Isi proyek
 
 | Folder | Isi |
@@ -90,7 +103,7 @@ npx tsx scripts/test-neural.ts  # pastikan hasilnya sama di browser
 | `src/coach`, `src/lib/ai` | Asisten, komentator, pemeriksa fakta, dan penyedia model bahasa |
 | `src/game` | Tim, liga, akademi, dan lambang klub |
 | `rl` | Simulasi GPU, latihan PPO, dan alat analisis |
-| `scripts` | Tes, dijalankan dengan `npx tsx scripts/test-*.ts` |
+| `scripts` | Tes, dijalankan sekaligus dengan `npm test` |
 
 Dibuat dengan Next.js 16, React 19, Three.js, TypeScript, dan PyTorch.
 

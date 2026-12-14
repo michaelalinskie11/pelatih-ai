@@ -196,7 +196,7 @@ def train(a):
         report()
     start = saved_at = time.time()
     base = trained
-    marks = [0.5, 1, 2, 4, 7, 10, 15, 20] + list(range(30, 2000, 10))
+    marks = [0.5, 1, 2, 3, 4, 4.5, 5, 5.5, 6, 7, 10, 15, 20] + list(range(30, 2000, 10))
     marks = [m for m in marks if m * 60 > trained]
     while trained < a.until * 60:
         with torch.no_grad():

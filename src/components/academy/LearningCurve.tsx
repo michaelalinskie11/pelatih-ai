@@ -65,7 +65,7 @@ export default function LearningCurve({ curve, generations }: { curve: Report[];
           <div className={ROW}>
             <span className="text-muted">Rata-rata skor</span>
             <span className="tabular-nums">
-              {active.gf.toFixed(1)} - {active.ga.toFixed(1)}
+              {active.gf.toFixed(1).replace(".", ",")} - {active.ga.toFixed(1).replace(".", ",")}
             </span>
           </div>
           <div className={ROW}>

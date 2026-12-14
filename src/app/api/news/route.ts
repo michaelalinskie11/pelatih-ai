@@ -21,6 +21,7 @@ export async function POST(request: Request) {
     them: int(b.them, 0, 99),
     position: int(b.position, 1, 6),
     points: int(b.points, 0, 99),
+    variant: int(b.variant, 0, 999),
     scorers: Array.isArray(b.scorers) ? b.scorers.filter((s): s is string => typeof s === "string").slice(0, 60) : [],
   };
 

@@ -18,7 +18,8 @@ export default function AppRoot() {
   const [supported] = useState(hasWebGL);
   const [screen, setScreen] = useState<Screen>("depan");
   const [setup, setSetup] = useState<MatchSetup>(() => defaultSetup());
-  const [matchNo, setMatchNo] = useState(1);
+  // Juga menjadi benih acak laga: mulai dari angka acak supaya laga pertama tidak selalu sama.
+  const [matchNo, setMatchNo] = useState(() => Math.floor(Math.random() * 1e6));
   const [league, setLeague] = useState<League | null>(loadLeague);
   // Pengaturan laga liga dibekukan saat sepak mula: hasil dicatat sebelum layar laga ditutup.
   const [leagueMatch, setLeagueMatch] = useState<{ setup: MatchSetup; seed: number } | null>(null);

@@ -1,5 +1,6 @@
 import "server-only";
 import type { LLMProvider } from "@/lib/ai";
+import { within } from "@/lib/ai/patience";
 import { factCheck, fallbackAnalysis, type FulltimeInfo, matchFacts } from "./factcheck";
 
 export type { FulltimeInfo, TeamSummary } from "./factcheck";
@@ -71,7 +72,7 @@ export async function goalCommentary(g: GoalInfo, provider: LLMProvider | null):
   // Dua percobaan; jika AI tetap ngawur, pakai komentar buatan kode.
   for (const temperature of [0.8, 0.5]) {
     try {
-      const raw = await provider.chat(
+      const raw = await within(provider.chat(
         [
           {
             role: "system",
@@ -81,7 +82,7 @@ export async function goalCommentary(g: GoalInfo, provider: LLMProvider | null):
           { role: "user", content: fact },
         ],
         { temperature, maxTokens: 90 },
-      );
+      ), 10_000);
       const text = clean(raw, 260);
       if (goalLineOk(g, text)) return text;
     } catch {
@@ -111,7 +112,7 @@ Aturan ketat: hasil laga (menang/kalah/seri) dan skor harus PERSIS seperti di FA
   for (let attempt = 0; provider && attempt < 2; attempt++) {
     let raw: string;
     try {
-      raw = await provider.chat(messages, { temperature: attempt ? 0.2 : 0.5, maxTokens: 320 });
+      raw = await within(provider.chat(messages, { temperature: attempt ? 0.2 : 0.5, maxTokens: 320 }), 20_000);
     } catch (err) {
       console.error("Analisis AI gagal:", err instanceof Error ? err.message.slice(0, 300) : err);
       break;
