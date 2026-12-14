@@ -1,36 +1,101 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Pelatih AI: Liga Jajanan
 
-## Getting Started
+Permainan futsal 3D di browser. Kamu jadi pelatihnya: beri instruksi dengan bahasa sehari-hari, dan asisten AI mengubahnya menjadi taktik. Lawannya bisa tim biasa, atau tim yang **belajar futsal sendiri dari nol** lewat reinforcement learning.
 
-First, run the development server:
+![Pesta gol di laga Bakso München melawan Rendang Madrid](docs/gol.jpg)
+
+> **English summary.** A 3D five-a-side football game in the browser. You coach in plain Indonesian, and an LLM assistant turns your words into tactics. Opponents include neural networks trained from scratch with PPO on a custom GPU simulator (16,384 matches in parallel, 1.3 billion decisions in 45 minutes on a laptop RTX 5050). The trained network runs client-side in plain TypeScript. Its first version exploited loopholes in the game rules, which is described below.
+
+## Yang bisa dimainkan
+
+- **Liga Jajanan**: musim 5 atau 10 pekan dengan klasemen, top skor, koran mingguan, dan piala. Laga tim lain benar-benar disimulasikan.
+- **Laga persahabatan**: atur tim, pemain inti, jersey, stadion, dan gaya main lawan.
+- **Akademi AI**: lawan enam generasi otak AI, dari yang belum pernah berlatih sampai yang berlatih 45 menit.
+
+Enam timnya plesetan klub dunia dan makanan, misalnya Rendang Madrid, Inter Cilok, dan Es Teh Manis United.
+
+| Memberi instruksi ke asisten | Tayangan ulang gol |
+|---|---|
+| ![Asisten mengubah taktik dari kalimat pelatih](docs/asisten.jpg) | ![Tayangan ulang dari belakang gawang](docs/ulang-gawang.jpg) |
+
+## Bagaimana AI belajar futsal
+
+![Kurva belajar dan pilihan generasi di Akademi AI](docs/akademi.jpg)
+
+Empat pemain lapangan berbagi satu jaringan saraf kecil (2 lapis x 128). Setiap pemain melihat 70 angka, seperti posisi bola, kawan, dan lawan, lalu memilih arah lari dan tendangan 7,5 kali per detik. Tidak ada yang mengajarinya cara bermain. Ia hanya tahu bahwa gol bernilai baik dan kebobolan bernilai buruk, ditambah petunjuk kecil tentang posisi dan penguasaan bola.
+
+| Lama latihan | Menang lawan tim biasa | Rata-rata skor (laga 2 menit) |
+|---|---|---|
+| belum berlatih | 0% | 0 - 6,2 |
+| 4 menit | 27% | 1,0 - 1,4 |
+| 7 menit | 91% | 4,3 - 0,5 |
+| 15 menit | 100% | 9,2 - 0,2 |
+| 45 menit | 100% | 19,9 - 0,1 |
+
+Tiap angka berasal dari 1000 laga melawan tim biasa berkecepatan penuh dengan taktik acak.
+
+### Tiga masalah yang paling mengajarkan sesuatu
+
+**1. AI yang tidak pernah tahu bahwa gol itu ada.** Setelah 219 juta keputusan, otak pertama masih mencetak 0 gol. Ia tidak pernah sampai ke depan gawang, jadi tidak pernah merasakan hadiahnya. Solusinya adalah memulai banyak sesi latihan dari situasi acak, termasuk di dekat gawang lawan. Setelah itu ia menang 58% hanya dalam 7 menit.
+
+**2. AI yang menemukan celah.** Otak berikutnya mencetak 9 gol per menit nyaris tanpa mengoper. Pelacakan posisi per sepersepuluh detik menunjukkan triknya: satu penyerang berkemah di samping kiper, dan rekannya "menembak" dari 30 meter sebagai umpan kilat yang menembus badan bek. Perbaikannya ada di aturan permainan, berlaku untuk semua tim: bek kini menjaga penyerang, kiper keluar dari garis, bola kencang membentur badan lawan, dan menembak dibatasi 15 meter. Tim biasa jadi ikut lebih pintar.
+
+**3. Dua simulasi yang harus sama.** Permainan berjalan di TypeScript, latihannya di PyTorch. Statistik kedua mesin dibandingkan otomatis, dan keluaran jaringan di browser dicocokkan dengan PyTorch (beda terbesar 0,00002).
+
+### Batasan yang diketahui
+
+- Otak terkuat terlalu terbiasa dengan satu jenis lawan. Ia hafal pola sepak mula tim biasa, sehingga skornya bisa 20-0.
+- Garis pertahanan dan pressing tinggi adalah taktik terbaik melawan semua gaya, jadi pilihan taktik belum seimbang.
+
+## AI untuk bahasa, kode untuk aturan
+
+Asisten, komentator, dan analis memakai model bahasa. Secara bawaan modelnya kecil dan berjalan di laptop sendiri (Ollama, 4B), sehingga gratis tetapi sering mengarang. Karena itu tugasnya dibagi:
+
+- **Arah perubahan taktik** ditentukan kode dari frasa yang jelas. AI memilih seberapa besar perubahannya dan menulis balasannya.
+- **Tulisan AI diperiksa sebelum tampil.** Nama, skor, menit, dan hasil laga dicocokkan dengan data. Jika gagal, yang tampil adalah kalimat buatan kode.
+- **Koran liga** memakai naskah tulisan tangan jika modelnya lokal. Model 4B gagal 20 dari 20 kali menulis berita lengkap yang benar.
+
+## Menjalankan
+
+Butuh Node.js 22 dan, untuk fitur bahasa, [Ollama](https://ollama.com).
 
 ```bash
+npm install
+cp .env.example .env.local
+ollama pull qwen3.5:4b
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Buka http://localhost:3000. Tanpa Ollama, permainan tetap berjalan; hanya asisten taktik dan analisis AI yang tidak tersedia. Penyedia lain (Gemini, Groq, OpenRouter) bisa dipilih di `.env.local`, tetapi belum diuji. Komentator bersuara butuh Microsoft Edge atau Google Chrome.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Melatih otak sendiri
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Butuh GPU NVIDIA dan Linux atau WSL.
 
-## Learn More
+```bash
+bash rl/setup-wsl.sh            # PyTorch + CUDA di ~/pelatih-ai-venv
+bash rl/run.sh check_port.py    # cocokkan simulasi PyTorch dengan TypeScript
+bash rl/train.sh utama 45       # latihan 45 menit, pulih sendiri jika GPU terganggu
+bash rl/run.sh inspect_goals.py # cari celah yang dieksploitasi
+bash rl/run.sh export.py        # kirim otaknya ke permainan
+npx tsx scripts/test-neural.ts  # pastikan hasilnya sama di browser
+```
 
-To learn more about Next.js, take a look at the following resources:
+## Isi proyek
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Folder | Isi |
+|---|---|
+| `src/sim` | Mesin pertandingan 2D: fisika, otak aturan, otak neural. Tidak tahu apa-apa soal 3D. |
+| `src/components` | Stadion, pemain, tayangan ulang, dan menu (React Three Fiber) |
+| `src/coach`, `src/lib/ai` | Asisten, komentator, pemeriksa fakta, dan penyedia model bahasa |
+| `src/game` | Tim, liga, akademi, dan lambang klub |
+| `rl` | Simulasi GPU, latihan PPO, dan alat analisis |
+| `scripts` | Tes, dijalankan dengan `npx tsx scripts/test-*.ts` |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Dibuat dengan Next.js 16, React 19, Three.js, TypeScript, dan PyTorch.
 
-## Deploy on Vercel
+## Kredit
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Model pemain dari [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) karya Quaternius (CC0). Lambang klub, suara stadion, dan bola dibuat sendiri dengan kode. Semua tim dan pemain adalah parodi fiktif dan tidak terkait dengan klub atau pemain sungguhan.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Dikembangkan bersama [Claude Code](https://claude.com/claude-code).
