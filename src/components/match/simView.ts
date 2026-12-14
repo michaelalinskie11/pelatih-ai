@@ -102,7 +102,7 @@ export class SimView {
     const fresh = this.state.events.slice(this.eventCursor);
     this.eventCursor = this.state.events.length;
     for (const e of fresh) {
-      if (e.type === "goal") this.lastScorer = e.other === "own-goal" ? null : e.player;
+      if (e.type === "goal") this.lastTeam = e.team;
     }
     return fresh;
   }
@@ -133,7 +133,7 @@ export class SimView {
     return this.state.players.length;
   }
 
-  private lastScorer: string | null = null;
+  private lastTeam: TeamId | null = null;
 
   private lerpAt(i: number, cur: Vec): Vec {
     const a = this.alpha;
@@ -212,8 +212,8 @@ export class SimView {
     return outfield.reduce((sum, p) => sum + p.stamina, 0) / outfield.length;
   }
 
-  /** Pemain yang sedang merayakan gol (selama jeda setelah gol). */
+  /** Seluruh tim pencetak gol merayakan selama jeda setelah gol; lawannya tertunduk. */
   celebrating(playerId: string): boolean {
-    return !this.playing && this.state.phase === "goal" && this.lastScorer === playerId;
+    return !this.playing && this.state.phase === "goal" && this.goalElapsed > 0.45 && this.state.players.find((p) => p.id === playerId)?.team === this.lastTeam;
   }
 }

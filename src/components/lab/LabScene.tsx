@@ -6,6 +6,7 @@
 import { OrbitControls } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import { Suspense, useMemo, useRef } from "react";
+import { TEAMS } from "@/game/teams";
 import { appearanceFor } from "../match/footballer/appearance";
 import Footballer, { type FootballerDriver, type FootballerLook, type FootballerSample } from "../match/footballer/Footballer";
 
@@ -36,15 +37,14 @@ function Player({ mode, index, keeper }: { mode: Mode; index: number; keeper: bo
   const driver = useDriver(mode, x);
   const look = useMemo<FootballerLook>(
     () => ({
-      shirt: keeper ? "#e9c03b" : "#a3242b",
-      shorts: keeper ? "#222222" : "#1f1f1f",
-      socks: keeper ? "#e9c03b" : "#d9a521",
-      boots: "#111111",
+      teamId: TEAMS[index % TEAMS.length].id,
+      ...TEAMS[index % TEAMS.length].kits[0],
+      ...(keeper ? { shirt: "#2bb3a0", shorts: "#1d1d1d", socks: "#2bb3a0" } : {}),
       keeper,
       gloves: "#f2f2f2",
-      number: index + 2,
-      numberColor: keeper ? "#222222" : "#ffffff",
-      appearance: appearanceFor(`lab-${index * 7 + 3}`),
+      number: TEAMS[index % TEAMS.length].squad[index].number,
+      name: TEAMS[index % TEAMS.length].squad[index].name,
+      appearance: appearanceFor(TEAMS[index % TEAMS.length].squad[index].id),
     }),
     [keeper, index],
   );
@@ -60,7 +60,7 @@ export default function LabScene() {
   const target = view === "dekat" ? ([closeX, 1.62, 0] as const) : ([0, 1, 0] as const);
   return (
     <div className="fixed inset-0 bg-slate-800">
-      <Canvas shadows camera={{ position: [...camera], fov: 40 }}>
+      <Canvas shadows="percentage" camera={{ position: [...camera], fov: 40 }}>
         <color attach="background" args={["#3a4a5e"]} />
         <hemisphereLight args={["#ffffff", "#445544", 1.2]} />
         <directionalLight position={[3, 6, 4]} intensity={2.2} castShadow />

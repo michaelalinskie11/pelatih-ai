@@ -4,7 +4,6 @@ import { useFrame } from "@react-three/fiber";
 import { type RefObject, useEffect, useMemo, useRef } from "react";
 import {
   AdditiveBlending,
-  BoxGeometry,
   type BufferGeometry,
   Color,
   CylinderGeometry,
@@ -16,13 +15,10 @@ import {
   Object3D,
   PlaneGeometry,
   type Points,
-  SphereGeometry,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-// Penonton: ribuan orang low-poly (kaki, badan, lengan, kepala, rambut) dalam
-// SATU InstancedMesh. Gerakannya (lompat, angkat tangan) dihitung di shader GPU,
-// jadi CPU tidak perlu memperbarui ribuan posisi tiap frame.
+// Suasana tribun: bendera, konfeti, dan kembang api. Orang-orangnya ada di Fans.tsx.
 
 export interface Cheer {
   /** Semangat pendukung tiap tim, 0..1 (1 = baru saja gol). */
@@ -37,7 +33,8 @@ export interface Seat {
   y: number;
   z: number;
   rotY: number;
-  phase: number;
+  /** Tribun atas: memakai model yang lebih ringan. */
+  far?: boolean;
 }
 
 export interface FanColors {
@@ -47,47 +44,16 @@ export interface FanColors {
 }
 
 /** 0 = pendukung tuan rumah, 1 = pendukung tamu, 2 = penonton netral. */
-function fanSide(seat: Seat, i: number): 0 | 1 | 2 {
+export function fanSide(seat: Seat, i: number): 0 | 1 | 2 {
   const neutral = (i * 7919) % 100 < 18 || Math.abs(seat.x) < 2.5;
   if (neutral) return 2;
   return seat.x < 0 ? 0 : 1;
 }
 
 /** Bilangan acak tetap per kursi (tidak berubah antar-render). */
-function hash(i: number, salt: number) {
+export function hash(i: number, salt: number) {
   const x = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453;
   return x - Math.floor(x);
-}
-
-const SKIN = ["#f1c9a5", "#e0ac7e", "#c68b59", "#a8693f", "#8a5530", "#5f3a22"];
-const HAIR = ["#1b1410", "#2b1d14", "#3a2618", "#111111", "#5a3a22", "#7a7a7a"];
-const PANTS = ["#1f2a44", "#2b2b2b", "#3b4f73", "#4a3b2a", "#222831"];
-const NEUTRAL = ["#f2f2f2", "#2b2b2b", "#d6d0c2", "#4a6fa5", "#b33a3a", "#3c7a4a", "#e0b23a"];
-
-// --- Geometri satu orang ------------------------------------------------------
-
-function tag(geo: BufferGeometry, part: number, arm: number) {
-  const n = geo.getAttribute("position").count;
-  geo.setAttribute("cPart", new Float32BufferAttribute(new Array(n).fill(part), 1));
-  geo.setAttribute("cArm", new Float32BufferAttribute(new Array(n).fill(arm), 1));
-  return geo;
-}
-
-function personGeometry() {
-  const shoulderY = 1.2;
-  const parts = [
-    tag(new BoxGeometry(0.3, 0.68, 0.2).translate(0, 0.34, 0), 3, 0), // kaki (celana)
-    tag(new CylinderGeometry(0.19, 0.16, 0.55, 8).scale(1, 1, 0.62).translate(0, 0.95, 0), 0, 0), // badan
-    tag(new SphereGeometry(0.115, 10, 8).translate(0, 1.36, 0.005), 1, 0), // kepala
-    tag(new SphereGeometry(0.122, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.45).translate(0, 1.372, -0.012), 2, 0), // rambut
-  ];
-  for (const s of [-1, 1]) {
-    parts.push(tag(new BoxGeometry(0.09, 0.36, 0.09).translate(s * 0.245, shoulderY - 0.18, 0), 0, s)); // lengan baju
-    parts.push(tag(new BoxGeometry(0.075, 0.12, 0.08).translate(s * 0.245, shoulderY - 0.42, 0), 1, s)); // tangan
-  }
-  const merged = mergeGeometries(parts.map((g) => g.toNonIndexed()));
-  parts.forEach((g) => g.dispose());
-  return merged;
 }
 
 /** Pasang/ubah nilai uniform lewat fungsi (bukan assignment langsung di komponen). */
@@ -97,56 +63,6 @@ function setUniform(u: { value: number }, v: number) {
 function setCheerUniform(u: { value: [number, number] }, c: Cheer) {
   u.value[0] = c.home;
   u.value[1] = c.away;
-}
-
-function crowdMaterial() {
-  const uniforms = { uTime: { value: 0 }, uCheer: { value: [0, 0] as [number, number] } };
-  const mat = new MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
-  mat.userData.u = uniforms;
-  mat.customProgramCacheKey = () => "crowd-v1";
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = uniforms.uTime;
-    shader.uniforms.uCheer = uniforms.uCheer;
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        "#include <common>",
-        `#include <common>
-        attribute float cPart; attribute float cArm;
-        attribute vec3 iShirt; attribute vec3 iSkin; attribute vec3 iHair; attribute vec3 iPants; attribute vec4 iMeta;
-        uniform float uTime; uniform vec2 uCheer;
-        varying vec3 vFanColor;
-        mat2 rot2(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }`,
-      )
-      .replace(
-        "#include <beginnormal_vertex>",
-        `float side = iMeta.x; float phase = iMeta.y * 6.2831; float energy = iMeta.z;
-        float cheer = side < 0.5 ? uCheer.x : (side < 1.5 ? uCheer.y : 0.35 * max(uCheer.x, uCheer.y));
-        cheer *= energy;
-        float wave = sin(uTime * (8.0 + energy * 3.0) + phase);
-        // Lengan: diam sedikit bergoyang; saat gol terangkat tinggi sambil melambai.
-        float armAng = cArm * (cheer * (2.55 + 0.35 * wave) + 0.08 + 0.05 * sin(uTime * 1.3 + phase));
-        vec3 objectNormal = vec3(normal);
-        if (abs(cArm) > 0.5) objectNormal.xy = rot2(armAng) * objectNormal.xy;
-        #ifdef USE_TANGENT
-          vec3 objectTangent = vec3(tangent.xyz);
-        #endif`,
-      )
-      .replace(
-        "#include <begin_vertex>",
-        `vec3 transformed = vec3(position);
-        if (abs(cArm) > 0.5) {
-          vec2 pivot = vec2(cArm * 0.245, 1.2);
-          transformed.xy = pivot + rot2(armAng) * (transformed.xy - pivot);
-        }
-        transformed.y += cheer * max(0.0, sin(uTime * 7.0 + phase)) * 0.5;
-        transformed.x += 0.02 * sin(uTime * 1.1 + phase * 2.0);
-        vFanColor = cPart < 0.5 ? iShirt : (cPart < 1.5 ? iSkin : (cPart < 2.5 ? iHair : iPants));`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vFanColor;")
-      .replace("vec4 diffuseColor = vec4( diffuse, opacity );", "vec4 diffuseColor = vec4( diffuse * vFanColor, opacity );");
-  };
-  return mat;
 }
 
 // --- Bendera yang dikibarkan penonton ----------------------------------------
@@ -201,116 +117,53 @@ function flagMaterial() {
 
 // --- Komponen ------------------------------------------------------------------
 
-interface CrowdProps {
+interface FlagsProps {
   seats: Seat[];
   colors: FanColors;
   cheerRef: RefObject<Cheer>;
 }
 
-export function Crowd({ seats, colors, cheerRef }: CrowdProps) {
-  const mesh = useRef<InstancedMesh>(null);
+/** Bendera besar yang dikibarkan pendukung kedua tim. */
+export function Flags({ seats, colors, cheerRef }: FlagsProps) {
   const flags = useRef<InstancedMesh>(null);
-
-  const material = useMemo(() => crowdMaterial(), []);
-  const fMaterial = useMemo(() => flagMaterial(), []);
-
-  // Geometri + atribut per orang (warna baju, kulit, rambut, celana, sisi dukungan).
+  const material = useMemo(() => flagMaterial(), []);
+  const flagSeats = useMemo(() => seats.map((s, i) => ({ s, i, side: fanSide(s, i) })).filter(({ s, i, side }) => side !== 2 && s.z < 8 && hash(i, 7) < 0.045), [seats]);
   const geometry = useMemo(() => {
-    const geo = personGeometry();
-    const n = seats.length;
-    const shirt = new Float32Array(n * 3);
-    const skin = new Float32Array(n * 3);
-    const hair = new Float32Array(n * 3);
-    const pants = new Float32Array(n * 3);
-    const meta = new Float32Array(n * 4);
-    const c = new Color();
-    seats.forEach((seat, i) => {
-      const side = fanSide(seat, i);
-      const r = hash(i, 1);
-      const team = side === 0 ? colors.home : side === 1 ? colors.away : null;
-      // Pendukung: kebanyakan pakai jersey tim, sebagian warna kedua tim.
-      const shirtHex = team ? team[r < 0.72 ? 0 : 1] : NEUTRAL[Math.floor(r * NEUTRAL.length)];
-      c.set(shirtHex).toArray(shirt, i * 3);
-      c.set(SKIN[Math.floor(hash(i, 2) * SKIN.length)]).toArray(skin, i * 3);
-      c.set(HAIR[Math.floor(hash(i, 3) * HAIR.length)]).toArray(hair, i * 3);
-      c.set(PANTS[Math.floor(hash(i, 4) * PANTS.length)]).toArray(pants, i * 3);
-      meta.set([side, hash(i, 5), side === 2 ? 0.5 : 0.75 + hash(i, 6) * 0.25, 0], i * 4);
-    });
-    geo.setAttribute("iShirt", new InstancedBufferAttribute(shirt, 3));
-    geo.setAttribute("iSkin", new InstancedBufferAttribute(skin, 3));
-    geo.setAttribute("iHair", new InstancedBufferAttribute(hair, 3));
-    geo.setAttribute("iPants", new InstancedBufferAttribute(pants, 3));
-    geo.setAttribute("iMeta", new InstancedBufferAttribute(meta, 4));
-    return geo;
-  }, [seats, colors]);
-
-  // Sekitar 1 dari 9 pendukung membawa bendera.
-  const flagSeats = useMemo(
-    () => seats.map((s, i) => ({ s, i, side: fanSide(s, i) })).filter(({ i, side }) => side !== 2 && hash(i, 7) < 0.11),
-    [seats],
-  );
-  const fGeometry = useMemo(() => {
     const geo = flagGeometry();
     const data = new Float32Array(flagSeats.length * 2);
     flagSeats.forEach(({ i, side }, k) => data.set([side, hash(i, 8)], k * 2));
     geo.setAttribute("iFlag", new InstancedBufferAttribute(data, 2));
     return geo;
   }, [flagSeats]);
-
   useEffect(() => () => geometry.dispose(), [geometry]);
-  useEffect(() => () => fGeometry.dispose(), [fGeometry]);
   useEffect(() => () => material.dispose(), [material]);
-  useEffect(() => () => fMaterial.dispose(), [fMaterial]);
 
-  // Posisi tiap orang cukup diatur sekali.
   useEffect(() => {
-    const m = mesh.current;
     const f = flags.current;
-    if (!m || !f) return;
+    if (!f) return;
     const d = new Object3D();
-    seats.forEach((seat, i) => {
-      const h = 0.92 + hash(i, 9) * 0.16;
-      const w = 0.9 + hash(i, 10) * 0.22;
-      d.position.set(seat.x, seat.y, seat.z);
-      d.rotation.set(0, seat.rotY + (hash(i, 11) - 0.5) * 0.3, 0);
-      d.scale.set(w, h, w);
-      d.updateMatrix();
-      m.setMatrixAt(i, d.matrix);
-    });
-    m.instanceMatrix.needsUpdate = true;
-    m.computeBoundingSphere();
-
     const c = new Color();
     flagSeats.forEach(({ s, i, side }, k) => {
-      d.position.set(s.x + 0.25, s.y, s.z);
-      d.rotation.set(0, s.rotY + Math.PI / 2 + (hash(i, 12) - 0.5) * 0.6, 0);
-      d.scale.set(1, 1, 1);
+      d.position.set(s.x, s.y + 0.5, s.z);
+      d.rotation.set(0, s.rotY + (hash(i, 12) - 0.5) * 0.8, 0);
+      d.scale.setScalar(0.95 + hash(i, 14) * 0.7);
       d.updateMatrix();
       f.setMatrixAt(k, d.matrix);
       const team = side === 0 ? colors.home : colors.away;
-      c.set(team[hash(i, 13) < 0.6 ? 0 : 1]);
-      f.setColorAt(k, c);
+      f.setColorAt(k, c.set(hash(i, 13) < 0.75 ? team[0] : "#f2f2f2"));
     });
     f.instanceMatrix.needsUpdate = true;
     if (f.instanceColor) f.instanceColor.needsUpdate = true;
-    f.computeBoundingSphere();
-  }, [seats, flagSeats, colors]);
+  }, [flagSeats, colors]);
 
   useFrame(({ clock }) => {
-    for (const ref of [mesh, flags]) {
-      const mat = ref.current?.material as MeshStandardMaterial | undefined;
-      if (!mat) continue;
-      setUniform(mat.userData.u.uTime, clock.elapsedTime);
-      setCheerUniform(mat.userData.u.uCheer, cheerRef.current);
-    }
+    const mat = flags.current?.material as MeshStandardMaterial | undefined;
+    if (!mat) return;
+    setUniform(mat.userData.u.uTime, clock.elapsedTime);
+    setCheerUniform(mat.userData.u.uCheer, cheerRef.current);
   });
 
-  return (
-    <group>
-      <instancedMesh ref={mesh} args={[geometry, material, seats.length]} frustumCulled={false} />
-      <instancedMesh key={flagSeats.length} ref={flags} args={[fGeometry, fMaterial, flagSeats.length]} frustumCulled={false} />
-    </group>
-  );
+  return <instancedMesh key={flagSeats.length} ref={flags} args={[geometry, material, flagSeats.length]} frustumCulled={false} />;
 }
 
 // --- Pesta gol: konfeti dari tribun + kembang api di langit ---------------------

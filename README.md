@@ -54,6 +54,20 @@ Taktikmu tetap menentukan. Melawan otak 5 menit, tim yang bermain serba sedang h
 - Otak yang berlatih 7 menit atau lebih hampir mustahil dikalahkan tim biasa, apa pun taktiknya.
 - Garis pertahanan tinggi masih sedikit lebih menguntungkan daripada garis dalam.
 
+## Stadion dan manusianya
+
+![Kubah Kaca 2099: lantai LED menyala mengikuti bola](docs/kubah-kaca.jpg)
+
+- **Pemain** memakai avatar hasil pindaian dan rekaman gerak manusia asli. Satu badan dipakai bersama 14 kepala berbeda. Jerseynya digambar di kanvas (motif klub, sponsor jenaka, nama, nomor), lalu dikalikan dengan bayangan lipatan kain asli.
+- **Penonton**: ribuan orang dari 13 avatar. Pose tiap rekaman gerak dihitung sekali dan disimpan sebagai tekstur, lalu GPU memilih pose tiap orang. CPU tidak menggerakkan satu tulang pun selama laga.
+- **Lapangan** dihitung di shader: garis tetap tajam dari jarak berapa pun, belang rumput berubah mengikuti arah kamera, dan lantai LED beriak di bawah bola.
+- **Kamera Pelatih** menonton laga dari balik punggung pelatihmu di pinggir lapangan.
+- **Grafis menyesuaikan perangkat.** Ada tiga tingkat, dan turun otomatis jika gambar tersendat. Di GPU bawaan Intel UHD, tingkat sedang berjalan 37 fps dan tingkat ringan 67 fps.
+
+| Kamera Pelatih | Lapangan Kampung |
+|---|---|
+| ![Dari balik punggung pelatih](docs/pelatih.jpg) | ![Laga senja di kampung](docs/kampung.jpg) |
+
 ## AI untuk bahasa, kode untuk aturan
 
 Asisten, komentator, dan analis memakai model bahasa. Secara bawaan modelnya kecil dan berjalan di laptop sendiri (Ollama, 4B), sehingga gratis tetapi sering mengarang. Karena itu tugasnya dibagi:
@@ -109,6 +123,6 @@ Dibuat dengan Next.js 16, React 19, Three.js, TypeScript, dan PyTorch.
 
 ## Kredit
 
-Model pemain dari [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) karya Quaternius (CC0). Lambang klub, suara stadion, dan bola dibuat sendiri dengan kode. Semua tim dan pemain adalah parodi fiktif dan tidak terkait dengan klub atau pemain sungguhan.
+Pemain, pelatih, penonton, dan rekaman geraknya dari [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT). Tekstur rumput dari [ambientCG](https://ambientcg.com) (CC0). Rinciannya di `public/models/CREDITS.md`. Lambang klub, suara stadion, dan bola dibuat sendiri dengan kode. Semua tim dan pemain adalah parodi fiktif dan tidak terkait dengan klub atau pemain sungguhan.
 
 Dikembangkan bersama [Claude Code](https://claude.com/claude-code).

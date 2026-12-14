@@ -161,7 +161,7 @@ function StatsPanel({ info, hud }: { info: MatchInfo; hud: HudData }) {
     ["Stamina", `${Math.round(hud.stamina.home * 100)}%`, `${Math.round(hud.stamina.away * 100)}%`],
   ];
   return (
-    <div className="absolute bottom-24 left-5 w-72 border border-line bg-panel/95">
+    <div className="absolute glass bottom-24 left-5 w-72">
       <div className="font-display flex items-center justify-between border-b border-line px-4 py-2 text-sm font-semibold uppercase tracking-wider">
         <span style={{ color: info.home.shirt }}>{info.home.short}</span>
         <span className="text-muted">Statistik</span>
@@ -224,6 +224,7 @@ export default function Hud(props: Props) {
   const off = "text-paper hover:bg-panel-2";
   const cams: [CameraMode, string][] = [
     ["tv", "TV"],
+    ["pelatih", "Pelatih"],
     ["atas", "Atas"],
     ["bebas", "Bebas"],
   ];
@@ -268,7 +269,7 @@ export default function Hud(props: Props) {
       {/* Bilah kontrol */}
       {hud.phase !== "fulltime" && (
         <div className="absolute inset-x-0 bottom-3 flex overflow-x-auto px-2 md:bottom-5">
-          <div className="mx-auto flex shrink-0 items-stretch whitespace-nowrap divide-x divide-line border border-line bg-ink/95">
+          <div className="mx-auto flex shrink-0 items-stretch whitespace-nowrap glass divide-x divide-white/10">
             <button onClick={() => setControls({ ...controls, paused: !controls.paused })} className={`${btn} w-24 ${controls.paused ? on : off}`}>
               {controls.paused ? "Main" : "Jeda"}
             </button>
@@ -316,7 +317,7 @@ export default function Hud(props: Props) {
       {/* Layar akhir pertandingan */}
       {hud.phase === "fulltime" && (
         <div className="scanlines absolute inset-0 flex overflow-y-auto bg-ink/80 py-4">
-          <div className="animate-slide-in m-auto w-[min(760px,92vw)] border border-line bg-panel">
+          <div className="animate-slide-in m-auto glass w-[min(760px,92vw)]">
             <div className="font-display bg-signal px-6 py-2 text-sm font-bold uppercase tracking-[0.3em] text-ink">Pertandingan selesai</div>
             <div className="flex items-center justify-between px-6 py-5">
               {(["home", "away"] as TeamId[]).map((team, i) => (

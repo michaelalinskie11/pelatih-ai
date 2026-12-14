@@ -27,15 +27,15 @@ export default function MatchPlayer({ player, index, look, viewRef }: Props) {
   const keeper = player.role === "GK";
   const footballerLook = useMemo<FootballerLook>(
     () => ({
+      teamId: look.teamId,
       shirt: keeper ? look.keeperShirt : look.shirt,
       shorts: keeper ? "#1d1d1d" : look.shorts,
       socks: keeper ? look.keeperShirt : look.socks,
-      boots: "#141414",
       keeper,
       gloves: "#f3f3f3",
       number: player.number,
-      numberColor: isLight(keeper ? look.keeperShirt : look.shirt) ? "#141414" : "#ffffff",
-      appearance: appearanceFor(player.id + player.name),
+      name: player.name,
+      appearance: appearanceFor(player.id),
     }),
     [keeper, look, player.number, player.id, player.name],
   );
@@ -58,10 +58,4 @@ export default function MatchPlayer({ player, index, look, viewRef }: Props) {
   });
 
   return <Footballer look={footballerLook} driverRef={driver} />;
-}
-
-/** Warna terang → nomor punggung gelap, dan sebaliknya. */
-function isLight(hex: string): boolean {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  return r * 0.299 + g * 0.587 + b * 0.114 > 160;
 }

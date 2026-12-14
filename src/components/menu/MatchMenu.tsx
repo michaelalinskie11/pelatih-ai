@@ -6,6 +6,7 @@ import { OPPONENT_STYLES } from "@/coach/tactics";
 import { DURATIONS, keeperShirt, kitOf, kitsClash, lineupProblem, type MatchSetup, STADIUMS } from "@/game/setup";
 import { defaultLineup, type Kit, orderForFormation, overall, type PlayerProfile, TEAMS, teamById, withBonus } from "@/game/teams";
 import type { Role } from "@/sim/types";
+import KitStage from "./KitStage";
 import TopBar from "./TopBar";
 
 const STEPS = ["Tim", "Skuad", "Jersey", "Laga"] as const;
@@ -281,7 +282,7 @@ function KitPreview({ kit, label, selected, onClick }: { kit: Kit; label: string
   return (
     <button onClick={onClick} className={`flex flex-col items-center border px-6 py-4 transition ${selected ? "border-signal bg-panel-2" : "border-line bg-panel hover:border-muted"}`}>
       {/* Jersey sederhana: kaus, celana, kaus kaki */}
-      <svg viewBox="0 0 60 90" className="h-32 w-24" aria-hidden>
+      <svg viewBox="0 0 60 90" className="h-20 w-16" aria-hidden>
         <path d="M14 6 L24 2 L36 2 L46 6 L58 18 L50 26 L46 22 L46 44 L14 44 L14 22 L10 26 L2 18 Z" fill={kit.shirt} stroke="#0a0f1a" strokeWidth="1.5" />
         <path d="M14 46 L46 46 L46 62 L32 62 L30 56 L28 62 L14 62 Z" fill={kit.shorts} stroke="#0a0f1a" strokeWidth="1.5" />
         <rect x="16" y="66" width="10" height="20" fill={kit.socks} stroke="#0a0f1a" strokeWidth="1.5" />
@@ -327,6 +328,7 @@ function KitStep({ setup, setSetup }: StepProps) {
 
   return (
     <div>
+      <KitStage setup={setup} />
       <div className="grid gap-10 xl:grid-cols-2">
         {row("home")}
         {row("away")}
@@ -368,9 +370,8 @@ function MatchStep({ setup, setSetup }: StepProps) {
               onClick={() => setSetup({ ...setup, stadiumId: s.id })}
               className={`overflow-hidden border text-left transition ${setup.stadiumId === s.id ? "border-signal" : "border-line hover:border-muted"}`}
             >
-              <div className="relative h-28" style={{ background: `linear-gradient(180deg, ${s.sky} 0%, ${s.sky} 55%, ${s.grass[1]} 55%, ${s.grass[0]} 100%)` }}>
-                {s.floodlights && <div className="absolute left-3 top-3 h-2 w-8 bg-[#fff3c4]" />}
-                {s.indoor && <div className="absolute inset-x-0 top-0 h-3 bg-[#22252c]" />}
+              <div className="relative h-32 overflow-hidden bg-cover bg-center" style={{ backgroundImage: `url(/stadion/${s.id}.webp)` }}>
+                <div className="absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(90deg, ${s.neon[0]}, ${s.neon[1]})` }} />
               </div>
               <div className="bg-panel px-4 py-3">
                 <div className="font-display text-xl font-bold uppercase">{s.name}</div>

@@ -69,7 +69,7 @@ export default function CoachPanel({ teamName, accent, tactics, messages, loadin
   }
 
   return (
-    <div className="flex h-full flex-col border border-line bg-panel/95">
+    <div className="glass flex h-full flex-col">
       <div className="border-b border-line">
         <div className="flex items-stretch">
           <div className="font-display bg-signal px-3 py-1.5 text-xs font-bold uppercase tracking-[0.2em] text-ink">Asisten pelatih</div>
@@ -92,7 +92,7 @@ export default function CoachPanel({ teamName, accent, tactics, messages, loadin
         )}
         {messages.map((m) => (
           <div key={m.id} className={m.from === "pelatih" ? "flex justify-end" : ""}>
-            <div className={`max-w-[90%] px-3 py-2 ${m.from === "pelatih" ? "bg-paper text-ink" : "border-l-2 bg-ink"}`} style={m.from === "asisten" ? { borderLeftColor: accent } : undefined}>
+            <div className={`max-w-[90%] px-3 py-2 ${m.from === "pelatih" ? "bg-paper text-ink" : "border-l-2 bg-ink/80"}`} style={m.from === "asisten" ? { borderLeftColor: accent } : undefined}>
               {m.text}
               {m.changes && m.changes.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1">

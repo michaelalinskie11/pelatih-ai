@@ -1,46 +1,19 @@
 "use client";
 
-// Pemain 3D berbasis model CC0 Quaternius (lihat public/models/CREDITS.md).
-// Model asli adalah manekin polos: warna jersey diberikan per titik berdasarkan tulang,
-// wajah/rambut/nomor ditempel ke tulang, dan tendangan dibuat dengan memutar tulang kaki.
+// Pemain 3D realistis: avatar Microsoft Rocketbox (MIT) dengan rekaman gerak manusia asli.
+// Satu badan dipakai bersama; kepala, seragam, dan sepatu berbeda tiap pemain.
+// Tendangan dan kuda-kuda kiper ditambahkan dengan memutar tulang di atas rekaman gerak.
 
 import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { type RefObject, useEffect, useMemo, useRef } from "react";
-import {
-  type AnimationAction,
-  AnimationMixer,
-  Box3,
-  type Bone,
-  BufferAttribute,
-  CanvasTexture,
-  Color,
-  type Group,
-  Mesh,
-  MeshStandardMaterial,
-  type Object3D,
-  PlaneGeometry,
-  Quaternion,
-  SphereGeometry,
-  BoxGeometry,
-  type SkinnedMesh,
-  SRGBColorSpace,
-  Vector3,
-} from "three";
-import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { type Appearance, drawFace } from "./appearance";
+import { type AnimationClip, type Bone, DoubleSide, type Group, type Mesh, MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture, Vector3 } from "three";
+import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
+import { type Appearance, HEADS_WITH_HAIR } from "./appearance";
+import { type KitLook, makeKitTexture } from "./kit";
+import { MOTION_URL, playAll, PLAYER_URL, rotateBoneWorld, usePeopleTextures } from "./people";
 
-export const MODEL_URL = "/models/footballer.glb";
-
-export interface FootballerLook {
-  shirt: string;
-  shorts: string;
-  socks: string;
-  boots: string;
-  keeper: boolean;
-  gloves: string;
-  number: number;
-  numberColor: string;
+export interface FootballerLook extends Omit<KitLook, "skin" | "boots"> {
   appearance: Appearance;
 }
 
@@ -64,286 +37,86 @@ export interface FootballerDriver {
   read(out: FootballerSample): void;
 }
 
-// ---------------------------------------------------------------------------
-// Pewarnaan per bagian tubuh
-// ---------------------------------------------------------------------------
+const CHEERS = ["sorak1", "sorak2", "sorak3"];
+const MOVES = ["diam", "jalan", "jogging", "sprint", ...CHEERS];
 
-type Region = "skin" | "shirt" | "shorts" | "socks" | "boots" | "gloves";
+/** Tulang yang diputar kode di atas rekaman gerak. */
+const POSED = ["Spine", "Spine1", "Neck", ...["L", "R"].flatMap((s) => ["Thigh", "Calf", "Foot", "UpperArm", "Forearm"].map((b) => `${s}_${b}`))];
 
-function regionFor(bone: string, pos: Vector3, keeper: boolean): Region {
-  const b = bone.toLowerCase();
-  if (/^(index|middle|pinky|ring|thumb)|^hand/.test(b)) return keeper ? "gloves" : "skin";
-  if (b.startsWith("lowerarm")) return keeper ? "shirt" : "skin";
-  if (b.startsWith("upperarm")) return keeper || Math.abs(pos.x) < 0.42 ? "shirt" : "skin";
-  if (b.startsWith("spine") || b.startsWith("clavicle")) return "shirt";
-  if (b === "pelvis" || b === "root") return "shorts";
-  if (b.startsWith("thigh")) return pos.y > 0.6 ? "shorts" : "skin";
-  if (b.startsWith("calf")) return pos.y < 0.44 ? "socks" : "skin";
-  if (b.startsWith("foot") || b.startsWith("ball")) return "boots";
-  return "skin"; // kepala, leher
-}
-
-function paint(mesh: SkinnedMesh, look: FootballerLook) {
-  const geo = mesh.geometry.clone();
-  mesh.geometry = geo;
-  const pos = geo.getAttribute("position");
-  const idx = geo.getAttribute("skinIndex");
-  const w = geo.getAttribute("skinWeight");
-  const bones = mesh.skeleton.bones;
-  const colors = new Float32Array(pos.count * 3);
-  const palette: Record<Region, Color> = {
-    skin: new Color(look.appearance.skin),
-    shirt: new Color(look.shirt),
-    shorts: new Color(look.shorts),
-    socks: new Color(look.socks),
-    boots: new Color(look.boots),
-    gloves: new Color(look.gloves),
-  };
-  const v = new Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    let best = 0;
-    let bestW = -1;
-    for (let k = 0; k < 4; k++) {
-      const wk = w.getComponent(i, k);
-      if (wk > bestW) {
-        bestW = wk;
-        best = idx.getComponent(i, k);
-      }
-    }
-    v.fromBufferAttribute(pos, i);
-    const c = palette[regionFor(bones[best]?.name ?? "", v, look.keeper)];
-    colors[i * 3] = c.r;
-    colors[i * 3 + 1] = c.g;
-    colors[i * 3 + 2] = c.b;
-  }
-  geo.setAttribute("color", new BufferAttribute(colors, 3));
-  mesh.material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0 });
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-}
-
-/** Batas (bounding box) titik-titik yang digerakkan tulang tertentu, dalam pose awal. */
-function boundsOf(meshes: SkinnedMesh[], test: (bone: string) => boolean): Box3 {
-  const box = new Box3();
-  const v = new Vector3();
-  for (const mesh of meshes) {
-    const pos = mesh.geometry.getAttribute("position");
-    const idx = mesh.geometry.getAttribute("skinIndex");
-    const w = mesh.geometry.getAttribute("skinWeight");
-    for (let i = 0; i < pos.count; i++) {
-      for (let k = 0; k < 4; k++) {
-        if (w.getComponent(i, k) > 0.5 && test(mesh.skeleton.bones[idx.getComponent(i, k)]?.name ?? "")) {
-          box.expandByPoint(v.fromBufferAttribute(pos, i));
-        }
-      }
-    }
-  }
-  return box;
-}
-
-// ---------------------------------------------------------------------------
-// Rambut, wajah, nomor punggung
-// ---------------------------------------------------------------------------
-
-function hairMeshes(a: Appearance, head: Box3): Mesh[] {
-  if (a.hair === "botak") return [];
-  const size = head.getSize(new Vector3());
-  const center = head.getCenter(new Vector3());
-  const r = Math.max(size.x, size.z) / 2;
-  const mat = new MeshStandardMaterial({ color: a.hairColor, roughness: 0.95 });
-  const meshes: Mesh[] = [];
-  const add = (geo: SphereGeometry | BoxGeometry, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, tilt = 0) => {
-    const m = new Mesh(geo, mat);
-    m.position.set(x, y, z);
-    m.scale.set(sx, sy, sz);
-    m.rotation.x = tilt;
-    m.castShadow = true;
-    meshes.push(m);
-  };
-  // Tudung rambut: bola yang berpusat di tengah kepala, sedikit lebih besar dari kepala,
-  // hanya bagian atasnya (thetaLength). Dimiringkan ke belakang agar garis rambut tinggi
-  // di dahi dan rendah di tengkuk (tidak seperti potongan mangkok / helm).
-  const halfHeight = size.y / 2;
-  const TILT_BACK = -0.26;
-  // Kepala manekin tidak bulat sempurna: tudung dibuat ~8% lebih besar agar tonjolan
-  // kepala tidak menembus rambut (sebelumnya terlihat sebagai bercak warna kulit).
-  const SAFETY = 1.08;
-  const cap = (grow: number, coverage: number) =>
-    add(
-      new SphereGeometry(r * grow * SAFETY, 18, 10, 0, Math.PI * 2, 0, Math.PI * coverage),
-      center.x,
-      center.y,
-      center.z,
-      1,
-      (halfHeight / r) * 1.06,
-      1,
-      TILT_BACK,
-    );
-
-  switch (a.hair) {
-    case "cepak":
-      cap(1.04, 0.4);
-      break;
-    case "keriting":
-      cap(1.18, 0.45);
-      break;
-    case "mohawk":
-      add(new BoxGeometry(r * 0.32, r * 0.55, r * 1.9), center.x, head.max.y + r * 0.12, center.z - r * 0.1);
-      break;
-    case "gondrong":
-      cap(1.07, 0.44);
-      // Rambut panjang di tengkuk: bola lonjong, bukan kotak.
-      add(new SphereGeometry(r * 0.95, 14, 10), center.x, center.y - halfHeight * 0.2, center.z - r * 0.45, 1, 1.15, 0.7);
-      break;
-    case "poni":
-      cap(1.06, 0.4);
-      add(new BoxGeometry(r * 1.5, r * 0.3, r * 0.35), center.x, center.y + halfHeight * 0.62, head.max.z - r * 0.12);
-      break;
-    case "cepol":
-      cap(1.04, 0.4);
-      add(new SphereGeometry(r * 0.4, 10, 8), center.x, head.max.y + r * 0.05, center.z - r * 0.55);
-      break;
-  }
-  return meshes;
-}
-
-function canvasPlane(canvas: HTMLCanvasElement, width: number, height: number): Mesh {
-  const tex = new CanvasTexture(canvas);
-  tex.colorSpace = SRGBColorSpace;
-  const mat = new MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.9, depthWrite: false });
-  return new Mesh(new PlaneGeometry(width, height), mat);
-}
-
-function numberCanvas(num: number, color: string): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  c.width = 128;
-  c.height = 128;
-  const g = c.getContext("2d")!;
-  g.fillStyle = color;
-  g.font = "bold 96px 'Barlow Condensed', 'Arial Narrow', sans-serif";
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillText(String(num), 64, 70);
-  return c;
-}
-
-// ---------------------------------------------------------------------------
-
-interface Rig {
-  root: Object3D;
-  mixer: AnimationMixer;
-  actions: Record<string, AnimationAction>;
-  thigh: Record<"kanan" | "kiri", Bone | undefined>;
-  calf: Record<"kanan" | "kiri", Bone | undefined>;
-  dispose: () => void;
-}
-
-function buildRig(source: Object3D, clips: import("three").AnimationClip[], look: FootballerLook): Rig {
+function buildRig(source: Object3D, clips: AnimationClip[], look: FootballerLook, tex: { normal: Texture; head: Texture; headNormal: Texture; hair?: Texture }) {
   const root = cloneSkinned(source);
-  root.updateMatrixWorld(true);
-  const meshes: SkinnedMesh[] = [];
+  const { appearance: a } = look;
+  const kit = makeKitTexture({ ...look, skin: a.skin, boots: a.boots });
+  const materials: Record<string, MeshStandardMaterial> = {
+    badan: new MeshStandardMaterial({ map: kit, normalMap: tex.normal, roughness: 0.72 }),
+    [`kepala${a.head}`]: new MeshStandardMaterial({ map: tex.head, normalMap: tex.headNormal, roughness: 0.58 }),
+  };
+  if (tex.hair) materials[`rambut${a.head}`] = new MeshStandardMaterial({ map: tex.hair, alphaTest: 0.4, side: DoubleSide, roughness: 0.7 });
+  const bones = new Map<string, Bone>();
+  const drop: Object3D[] = [];
   root.traverse((o) => {
-    if ((o as SkinnedMesh).isSkinnedMesh) meshes.push(o as SkinnedMesh);
+    if ((o as Bone).isBone) bones.set(o.name, o as Bone);
+    if (!(o as Mesh).isMesh) return;
+    const mat = materials[o.name];
+    if (!mat) return void drop.push(o);
+    const m = o as SkinnedMesh;
+    m.material = mat;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.frustumCulled = false; // batas model dihitung dari pose awal, bukan pose berlari
   });
-  for (const m of meshes) paint(m, look);
+  for (const o of drop) o.removeFromParent();
+  root.scale.setScalar(a.height);
 
-  const bone = (name: string) => meshes[0]?.skeleton.bones.find((b) => b.name === name);
-  const head = bone("Head");
-  const chest = bone("spine_03");
-
-  // Kepala: ukur dari titik-titik yang digerakkan tulang kepala.
-  const headBox = boundsOf(meshes, (b) => b === "Head");
-  const headSize = headBox.getSize(new Vector3());
-  const headCenter = headBox.getCenter(new Vector3());
-  const extras: Mesh[] = [];
-  if (head) {
-    const face = canvasPlane(drawFace(look.appearance), headSize.x * 0.95, headSize.x * 0.95);
-    face.position.set(headCenter.x, headCenter.y - headSize.y * 0.06, headBox.max.z + 0.004);
-    extras.push(face);
-    root.add(face);
-    head.attach(face);
-    for (const h of hairMeshes(look.appearance, headBox)) {
-      extras.push(h);
-      root.add(h);
-      head.attach(h);
-    }
-  }
-  if (chest) {
-    const torso = boundsOf(meshes, (b) => b.startsWith("spine"));
-    const num = canvasPlane(numberCanvas(look.number, look.numberColor), 0.26, 0.26);
-    num.position.set(0, torso.min.y + (torso.max.y - torso.min.y) * 0.62, torso.min.z - 0.006);
-    num.rotation.y = Math.PI;
-    extras.push(num);
-    root.add(num);
-    chest.attach(num);
-  }
-
-  const mixer = new AnimationMixer(root);
-  // Simpan aksi per nama. (mixer.existingAction("nama") mencari klip di root.animations,
-  // yang kosong untuk model hasil clone, jadi tidak bisa dipakai.)
-  const actions: Record<string, AnimationAction> = {};
-  for (const clip of clips) {
-    const action = mixer.clipAction(clip);
-    action.play();
-    action.setEffectiveWeight(clip.name === "Idle_Loop" ? 1 : 0);
-    actions[clip.name] = action;
-  }
-
+  const pick = (n: number) => ((look.number * 7 + a.head * 3) % n) / n;
+  const { mixer, actions } = playAll(root, clips, MOVES, "diam", pick(11));
+  const posed = POSED.flatMap((n) => {
+    const bone = bones.get(`Bip01_${n}`);
+    return bone ? [{ bone, clean: bone.quaternion.clone() }] : [];
+  });
   return {
     root,
     mixer,
     actions,
-    thigh: { kanan: bone("thigh_r"), kiri: bone("thigh_l") },
-    calf: { kanan: bone("calf_r"), kiri: bone("calf_l") },
+    posed,
+    cheer: CHEERS[(look.number + a.head) % CHEERS.length],
+    bone: (name: string) => bones.get(`Bip01_${name}`),
     // Catatan: jangan hentikan mixer di sini. Di mode pengembangan React (StrictMode) efek
     // dibersihkan lalu dipasang ulang dengan rig yang sama; menghentikan animasi membuat
-    // pemain membeku dalam pose T. Geometri/material yang di-dispose otomatis diunggah ulang.
+    // pemain membeku dalam pose awal. Material yang di-dispose otomatis diunggah ulang.
     dispose: () => {
-      for (const m of [...meshes, ...extras]) {
-        m.geometry.dispose();
-        const mat = m.material as MeshStandardMaterial;
-        mat.map?.dispose();
-        mat.dispose();
-      }
+      kit.dispose();
+      for (const m of Object.values(materials)) m.dispose();
     },
   };
 }
 
-// Kecepatan alami animasi (m/s), untuk menyamakan langkah kaki dengan kecepatan sebenarnya.
-const JOG_SPEED = 3.0;
-const SPRINT_SPEED = 6.0;
-const KICK_TIME = 0.42;
+// Kecepatan asli rekaman gerak (m/s), untuk menyamakan langkah kaki dengan kecepatan sebenarnya.
+const WALK = 1.4;
+const JOG = 3.07;
+const SPRINT = 5.84;
+const KICK_TIME = 0.46;
 
-const tmpQ = new Quaternion();
-const parentQ = new Quaternion();
-const axis = new Vector3();
-
-/** Putar tulang di sekitar sumbu DUNIA (tidak bergantung orientasi lokal tulang). */
-function rotateBoneWorld(bone: Bone, worldAxis: Vector3, angle: number) {
-  if (!bone.parent) return;
-  bone.parent.getWorldQuaternion(parentQ);
-  tmpQ.setFromAxisAngle(worldAxis, angle);
-  // q_lokal_baru = inv(parent) * delta * parent * q_lokal
-  const local = parentQ.clone().invert().multiply(tmpQ).multiply(parentQ);
-  bone.quaternion.premultiply(local);
-}
-
-/** Kurva tendangan: ayun ke belakang, lalu sapuan ke depan, lalu kembali. Mengembalikan [paha, betis]. */
+/** Kurva tendangan: ayun ke belakang, sapuan ke depan, lalu kembali. Mengembalikan [paha, betis]. */
 function kickCurve(t: number, power: number): [number, number] {
   const p = t / KICK_TIME;
   if (p >= 1) return [0, 0];
-  const amp = 0.7 + power * 0.5;
+  const amp = 0.65 + power * 0.45;
   if (p < 0.35) {
     const k = Math.sin((p / 0.35) * (Math.PI / 2));
-    return [0.55 * amp * k, 1.2 * k]; // tarik ke belakang, lutut ditekuk
+    return [0.6 * amp * k, 1.25 * k]; // tarik ke belakang, lutut ditekuk
   }
-  if (p < 0.65) {
-    const k = (p - 0.35) / 0.3;
-    return [0.55 * amp - 1.65 * amp * Math.sin(k * (Math.PI / 2)), 1.2 * (1 - k)]; // sapuan ke depan
+  if (p < 0.62) {
+    const k = (p - 0.35) / 0.27;
+    return [0.6 * amp - 1.75 * amp * Math.sin(k * (Math.PI / 2)), 1.25 * (1 - k)]; // sapuan ke depan
   }
-  const k = (p - 0.65) / 0.35;
-  return [-1.1 * amp * (1 - k), 0]; // kembali
+  const k = (p - 0.62) / 0.38;
+  return [-1.15 * amp * (1 - k) ** 2, 0]; // kembali
 }
+
+const side = new Vector3();
+const up = new Vector3(0, 1, 0);
+const front = new Vector3();
 
 interface Props {
   look: FootballerLook;
@@ -351,15 +124,22 @@ interface Props {
 }
 
 export default function Footballer({ look, driverRef }: Props) {
-  const gltf = useGLTF(MODEL_URL);
+  const model = useGLTF(PLAYER_URL);
+  const motion = useGLTF(MOTION_URL);
+  const h = look.appearance.head;
+  const names = ["seragam-normal", `kepala${h}`, `kepala${h}-normal`];
+  if (HEADS_WITH_HAIR.has(h)) names.push(`rambut${h}`);
+  const [normal, head, headNormal, hair] = usePeopleTextures(names);
   const group = useRef<Group>(null);
-  const rig = useMemo(() => buildRig(gltf.scene, gltf.animations, look), [gltf, look]);
+  const rig = useMemo(() => buildRig(model.scene, motion.animations, look, { normal, head, headNormal, hair }), [model, motion, look, normal, head, headNormal, hair]);
   useEffect(() => () => rig.dispose(), [rig]);
 
   const state = useRef({
     sample: { x: 0, z: 0, facing: 0, speed: 0, sinceKick: Infinity, kickFoot: "kanan", kickPower: 0, celebrating: false } as FootballerSample,
     facing: 0,
-    weights: { Idle_Loop: 1, Jog_Fwd_Loop: 0, Sprint_Loop: 0, Dance_Loop: 0 } as Record<string, number>,
+    lean: 0,
+    ready: 0,
+    weights: Object.fromEntries(MOVES.map((m) => [m, m === "diam" ? 1 : 0])) as Record<string, number>,
   });
 
   useFrame((_, dt) => {
@@ -374,42 +154,73 @@ export default function Footballer({ look, driverRef }: Props) {
     const want = Math.atan2(Math.cos(s.facing), Math.sin(s.facing));
     let diff = want - st.facing;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    st.facing += diff * Math.min(1, dt * 12);
+    const turn = diff * Math.min(1, dt * 10);
+    st.facing += turn;
     g.rotation.y = st.facing;
 
-    // Bobot animasi: diam / jogging / sprint / joget.
-    const target: Record<string, number> = { Idle_Loop: 0, Jog_Fwd_Loop: 0, Sprint_Loop: 0, Dance_Loop: 0 };
-    if (s.celebrating) target.Dance_Loop = 1;
-    else if (s.speed < 0.4) target.Idle_Loop = 1;
-    else if (s.speed < JOG_SPEED) {
-      const k = s.speed / JOG_SPEED;
-      target.Jog_Fwd_Loop = k;
-      target.Idle_Loop = 1 - k;
-    } else {
-      const k = Math.min(1, (s.speed - JOG_SPEED) / (SPRINT_SPEED - JOG_SPEED));
-      target.Sprint_Loop = k;
-      target.Jog_Fwd_Loop = 1 - k;
+    // Campuran gerak menurut kecepatan: diam → jalan → jogging → sprint.
+    const target: Record<string, number> = {};
+    if (s.celebrating) target[rig.cheer] = 1;
+    else {
+      const stops: [string, number][] = [["diam", 0.15], ["jalan", WALK], ["jogging", JOG], ["sprint", SPRINT]];
+      let i = 0;
+      while (i < stops.length - 2 && s.speed > stops[i + 1][1]) i++;
+      const k = Math.max(0, Math.min(1, (s.speed - stops[i][1]) / (stops[i + 1][1] - stops[i][1])));
+      target[stops[i][0]] = 1 - k;
+      target[stops[i + 1][0]] = k;
     }
     const blend = Math.min(1, dt * 8);
-    for (const name of Object.keys(target)) {
-      st.weights[name] += (target[name] - st.weights[name]) * blend;
+    for (const name of MOVES) {
+      st.weights[name] += ((target[name] ?? 0) - st.weights[name]) * blend;
       rig.actions[name]?.setEffectiveWeight(st.weights[name]);
     }
-    // Kecepatan langkah disesuaikan dengan kecepatan lari agar kaki tidak "meluncur".
-    rig.actions.Jog_Fwd_Loop?.setEffectiveTimeScale(Math.max(0.6, Math.min(1.6, s.speed / JOG_SPEED)));
-    rig.actions.Sprint_Loop?.setEffectiveTimeScale(Math.max(0.7, Math.min(1.4, s.speed / SPRINT_SPEED)));
+    // Irama langkah mengikuti kecepatan lari agar kaki tidak "meluncur".
+    const pace = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, s.speed / v));
+    rig.actions.jalan?.setEffectiveTimeScale(pace(WALK, 0.7, 1.7));
+    rig.actions.jogging?.setEffectiveTimeScale(pace(JOG, 0.75, 1.5));
+    rig.actions.sprint?.setEffectiveTimeScale(pace(SPRINT, 0.75, 1.3));
+    // Buang putaran tulang tambahan dari frame lalu: mixer tidak menulis ulang tulang yang rekamannya diam,
+    // sehingga tanpa ini putarannya menumpuk terus.
+    for (const p of rig.posed) p.bone.quaternion.copy(p.clean);
     rig.mixer.update(dt * (s.timeScale ?? 1));
+    for (const p of rig.posed) p.clean.copy(p.bone.quaternion);
+    g.updateMatrixWorld(true);
+    side.set(1, 0, 0).applyQuaternion(g.quaternion);
+    front.set(0, 0, 1).applyQuaternion(g.quaternion);
 
-    // Tendangan: putar paha & betis kaki yang menendang di sekitar sumbu samping pemain.
+    // Badan miring ke dalam saat berbelok kencang.
+    const lean = dt > 0 ? Math.max(-0.3, Math.min(0.3, (-turn / dt) * s.speed * 0.02)) : 0;
+    st.lean += (lean - st.lean) * Math.min(1, dt * 6);
+    rotateBoneWorld(rig.bone("Spine"), front, st.lean);
+
+    // Kuda-kuda kiper: lutut ditekuk, badan condong, tangan siap di depan.
+    const ready = look.keeper && !s.celebrating && s.speed < 2.5 ? 1 : 0;
+    st.ready += (ready - st.ready) * Math.min(1, dt * 5);
+    const c = st.ready;
+    g.position.y = -0.085 * c;
+    if (c > 0.02) {
+      rotateBoneWorld(rig.bone("Spine"), side, 0.3 * c);
+      rotateBoneWorld(rig.bone("Neck"), side, -0.25 * c);
+      for (const [b, out] of [["L", 1], ["R", -1]] as const) {
+        rotateBoneWorld(rig.bone(`${b}_Thigh`), front, 0.16 * out * c);
+        rotateBoneWorld(rig.bone(`${b}_Thigh`), side, -0.5 * c);
+        rotateBoneWorld(rig.bone(`${b}_Calf`), side, 0.85 * c);
+        rotateBoneWorld(rig.bone(`${b}_Foot`), side, -0.35 * c);
+        rotateBoneWorld(rig.bone(`${b}_UpperArm`), front, 0.35 * out * c);
+        rotateBoneWorld(rig.bone(`${b}_UpperArm`), side, -0.35 * c);
+        rotateBoneWorld(rig.bone(`${b}_Forearm`), side, -0.9 * c);
+      }
+    }
+
+    // Tendangan: paha & betis kaki penendang, diimbangi putaran badan dan ayunan lengan.
     if (s.sinceKick < KICK_TIME && !s.celebrating) {
-      const [thighAngle, calfAngle] = kickCurve(s.sinceKick, s.kickPower);
-      axis.set(1, 0, 0).applyQuaternion(g.quaternion);
-      const thigh = rig.thigh[s.kickFoot];
-      const calf = rig.calf[s.kickFoot];
-      g.updateMatrixWorld(true);
-      if (thigh) rotateBoneWorld(thigh, axis, thighAngle);
-      thigh?.updateMatrixWorld(true);
-      if (calf) rotateBoneWorld(calf, axis, calfAngle);
+      const [thigh, calf] = kickCurve(s.sinceKick, s.kickPower);
+      const [leg, arm, dir] = s.kickFoot === "kanan" ? (["R", "L", 1] as const) : (["L", "R", -1] as const);
+      rotateBoneWorld(rig.bone("Spine1"), up, thigh * 0.35 * dir);
+      rotateBoneWorld(rig.bone("Spine"), side, thigh > 0 ? -0.12 * thigh : -0.1 * thigh);
+      rotateBoneWorld(rig.bone(`${arm}_UpperArm`), front, 0.7 * dir * Math.min(1, Math.abs(thigh) * 1.5));
+      rotateBoneWorld(rig.bone(`${leg}_Thigh`), side, thigh);
+      rotateBoneWorld(rig.bone(`${leg}_Calf`), side, calf);
     }
   });
 
@@ -419,5 +230,3 @@ export default function Footballer({ look, driverRef }: Props) {
     </group>
   );
 }
-
-useGLTF.preload(MODEL_URL);

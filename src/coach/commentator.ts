@@ -2,6 +2,7 @@ import "server-only";
 import type { LLMProvider } from "@/lib/ai";
 import { within } from "@/lib/ai/patience";
 import { factCheck, fallbackAnalysis, type FulltimeInfo, matchFacts } from "./factcheck";
+import { nearMiss } from "./spelling";
 
 export type { FulltimeInfo, TeamSummary } from "./factcheck";
 
@@ -58,6 +59,9 @@ export function goalLineOk(g: GoalInfo, text: string): boolean {
       ? lower.includes(g.scorerName.toLowerCase()) // nama pencetak gol harus ditulis persis
       : lower.includes(g.scorerTeam.toLowerCase());
   if (!mentions) return false;
+  // Angka yang ditulis dengan kata ("tiga puluh empat menit") tidak bisa dicocokkan dengan data.
+  if (/\b(puluh|belas|sepuluh|sebelas)\b/i.test(text)) return false;
+  if (nearMiss([g.scorerTeam, g.concedingTeam, g.scorerName ?? ""], text)) return false;
   const scores = text.match(/\b\d+\s*[-–:]\s*\d+\b/g) ?? [];
   // g.score berbentuk "Tim A 1 - 0 Tim B": ambil bagian angkanya saja.
   const want = (g.score.match(/\d+\s*-\s*\d+/)?.[0] ?? "").replace(/\s/g, "");

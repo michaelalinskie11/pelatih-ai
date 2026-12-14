@@ -1,22 +1,25 @@
 "use client";
 
-import { OrbitControls } from "@react-three/drei";
+import { Environment, Lightformer, OrbitControls, useProgress } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { memo, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { type Mesh, PerspectiveCamera, Vector3 } from "three";
+import BallMarker from "./BallMarker";
 import { makeBallTexture } from "./ballTexture";
+import Coaches, { COACH_X } from "./Coaches";
 import type { Cheer } from "./Crowd";
 import { bestPlayer, type Standout } from "@/game/bestPlayer";
 import type { StadiumPreset } from "@/game/setup";
-import { isTouchDevice } from "@/lib/device";
-import { BALL_RADIUS, HALF_LENGTH } from "@/sim/constants";
+import { guessQuality, pixelRatio, type Quality } from "@/lib/device";
+import { BALL_RADIUS, HALF_LENGTH, HALF_WIDTH } from "@/sim/constants";
 import type { MatchEvent, MatchState, Role, TeamId } from "@/sim/types";
+import Effects from "./Effects";
 import MatchPlayer, { type TeamLook } from "./MatchPlayer";
 import Pitch from "./Pitch";
 import Stadium from "./Stadium";
 import type { ReplayState, SimView } from "./simView";
 
-export type CameraMode = "tv" | "atas" | "bebas";
+export type CameraMode = "tv" | "pelatih" | "atas" | "bebas";
 
 export interface Controls {
   paused: boolean;
@@ -105,9 +108,9 @@ function SimRunner({
   return null;
 }
 
-const BALL_VISUAL_SCALE = 1.35;
+const BALL_VISUAL_SCALE = 1.12;
 
-function Ball3D({ viewRef }: { viewRef: RefObject<SimView> }) {
+function Ball3D({ viewRef, controlsRef }: { viewRef: RefObject<SimView>; controlsRef: RefObject<Controls> }) {
   const mesh = useRef<Mesh>(null);
   const texture = useMemo(() => makeBallTexture(), []);
   useEffect(() => () => texture.dispose(), [texture]);
@@ -118,21 +121,23 @@ function Ball3D({ viewRef }: { viewRef: RefObject<SimView> }) {
     const view = viewRef.current;
     const p = view.ballPos();
     const h = view.ballHeight();
+    // Dibesarkan sedikit hanya dari kamera jauh; dari dekat memakai ukuran bola sungguhan.
+    const scale = view.replay === "on" || controlsRef.current.camera === "pelatih" ? 0.68 : BALL_VISUAL_SCALE;
+    m.scale.setScalar(scale);
     // Tinggi semu untuk umpan lambung/tembakan (parabola sederhana).
-    m.position.set(p.x, BALL_RADIUS * BALL_VISUAL_SCALE + h * h * 1.6, p.y);
+    m.position.set(p.x, BALL_RADIUS * scale + h * h * 1.6, p.y);
     // Bola menggelinding: berputar pada sumbu tegak lurus arah gerak (sim y = dunia z).
     const vel = view.ballVel();
     const speed = Math.hypot(vel.x, vel.y);
     if (speed > 0.01) {
       axis.current.set(vel.y, 0, -vel.x).normalize();
-      m.rotateOnWorldAxis(axis.current, (speed * dt) / (BALL_RADIUS * BALL_VISUAL_SCALE));
+      m.rotateOnWorldAxis(axis.current, (speed * dt) / (BALL_RADIUS * scale));
     }
   });
   return (
-    // Sedikit dibesarkan secara visual agar mudah terlihat dari kamera TV.
-    <mesh ref={mesh} castShadow scale={BALL_VISUAL_SCALE}>
+    <mesh ref={mesh} castShadow>
       <sphereGeometry args={[BALL_RADIUS, 32, 20]} />
-      <meshStandardMaterial map={texture} roughness={0.42} emissive="#ffffff" emissiveMap={texture} emissiveIntensity={0.12} />
+      <meshStandardMaterial map={texture} roughness={0.35} emissive="#ffffff" emissiveMap={texture} emissiveIntensity={0.1} />
     </mesh>
   );
 }
@@ -150,7 +155,7 @@ function CameraController({
   const replayCam = useRef({ shot: "" as string, look: new Vector3(), saved: new Vector3() });
   useFrame(({ camera, size }, dt) => {
     // Layar tegak (HP): sudut pandang dilebarkan agar pemain di kiri-kanan bola tetap terlihat.
-    const fov = size.width < size.height ? 62 : 42;
+    const fov = (size.width < size.height ? 56 : 34) + (controlsRef.current.camera === "pelatih" && viewRef.current.replay !== "on" ? 14 : 0);
     if (camera instanceof PerspectiveCamera && camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -190,11 +195,18 @@ function CameraController({
       const party = Math.max(cheer.home, cheer.away);
       const lift = viewRef.current.state.phase === "goal" ? Math.min(1, party * 1.4) : 0;
       const side = cheer.home >= cheer.away ? -1 : 1;
-      c.pos.lerp(new Vector3(ball.x * 0.75 + side * lift * 4, 12.5 - lift * 2.5, 25 - lift * 3), k);
-      c.look.lerp(new Vector3(ball.x * 0.9 * (1 - lift) + side * lift * 9, lift * 6.5, ball.y * 0.4 * (1 - lift) - lift * 10), k);
+      c.pos.lerp(new Vector3(ball.x * 0.72 + side * lift * 4, 11 - lift * 2, 29 - lift * 4), k);
+      c.look.lerp(new Vector3(ball.x * 0.9 * (1 - lift) + side * lift * 9, 0.8 + lift * 5.5, (ball.y * 0.35 - (size.width < size.height ? 5 : 1)) * (1 - lift) - lift * 12), k);
+    } else if (mode === "pelatih") {
+      // Dari balik punggung pelatih tuan rumah: pemain mengambil posisi di pinggir lapangan.
+      const x = COACH_X.home;
+      // Layar tegak lebih sempit: kamera mundur dan lebih sedikit menoleh agar pelatihnya tetap terlihat.
+      const tall = size.width < size.height;
+      c.pos.lerp(new Vector3(x + (tall ? 0.35 : 0.95) + ball.x * 0.02, tall ? 2.9 : 2.75, -(HALF_WIDTH + (tall ? 5 : 4.1))), k);
+      c.look.lerp(new Vector3(x + (ball.x - x) * (tall ? 0.22 : 0.55), tall ? 1.2 : 0.9, -HALF_WIDTH * 0.2 + ball.y * 0.3), k);
     } else {
       // Kamera atas: seperti papan taktik.
-      c.pos.lerp(new Vector3(0, 46, 6), k);
+      c.pos.lerp(new Vector3(0, 50, 6), k);
       c.look.lerp(new Vector3(0, 0, 0), k);
     }
     camera.position.copy(c.pos);
@@ -210,13 +222,48 @@ function CameraController({
   return null;
 }
 
+function Ready({ onReady }: { onReady: (v: boolean) => void }) {
+  useEffect(() => onReady(true), [onReady]);
+  return null;
+}
+
+/** Layar muat: nama stadion dan kemajuan unduhan. */
+function LoadingVeil({ name, neon }: { name: string; neon: [string, string] }) {
+  const progress = useProgress((s) => s.progress);
+  return (
+    <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-5 bg-ink px-6 text-center" role="status">
+      <div className="font-display text-5xl font-extrabold uppercase leading-none md:text-7xl">{name}</div>
+      <div className="h-1 w-64 bg-white/10">
+        <div className="h-full transition-[width] duration-300" style={{ width: `${Math.max(6, progress)}%`, background: `linear-gradient(90deg, ${neon[0]}, ${neon[1]})` }} />
+      </div>
+      <div className="text-sm text-muted">Penonton sedang masuk...</div>
+    </div>
+  );
+}
+
+/** Laporkan jika rata-rata gambar di bawah 27 fps selama 4 detik (setelah masa pemuatan). */
+function SlowGuard({ onSlow }: { onSlow: () => void }) {
+  const t = useRef({ wait: 5, time: 0, frames: 0 });
+  useFrame((_, dt) => {
+    const s = t.current;
+    if (dt > 0.5) return; // tab baru kembali dibuka
+    if (s.wait > 0) return void (s.wait -= dt);
+    s.time += dt;
+    s.frames++;
+    if (s.time < 4) return;
+    if (s.frames / s.time < 27) onSlow();
+    s.time = s.frames = 0;
+  });
+  return null;
+}
+
 function FreeCamera({ viewRef, controlsRef }: { viewRef: RefObject<SimView>; controlsRef: RefObject<Controls> }) {
   const [enabled, setEnabled] = useState(false);
   useFrame(() => {
     const want = controlsRef.current.camera === "bebas" && viewRef.current.replay !== "on";
     if (want !== enabled) setEnabled(want);
   });
-  return enabled ? <OrbitControls target={[0, 0, 0]} maxPolarAngle={Math.PI / 2.15} minDistance={8} maxDistance={70} /> : null;
+  return enabled ? <OrbitControls target={[0, 0, 0]} maxPolarAngle={Math.PI / 2.4} minDistance={6} maxDistance={70} /> : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -239,49 +286,69 @@ function MatchScene({ view, controlsRef, onHud, looks, stadium }: Props) {
     [looks],
   );
   const cheerRef = useRef<Cheer>({ home: 0, away: 0, goals: { home: 0, away: 0 } });
-  // HP: resolusi, bayangan, dan jumlah penonton dikurangi agar tetap lancar dan tidak cepat panas.
-  const light = useMemo(() => isTouchDevice(), []);
-  const preset = useMemo(() => (light ? { ...stadium, crowd: stadium.crowd * 0.55 } : stadium), [light, stadium]);
+  // Grafis menyesuaikan perangkat: turun tingkat jika gambar tersendat terus-menerus.
+  const [ready, setReady] = useState(false);
+  const [quality, setQuality] = useState<Quality>(guessQuality);
+  const teamColors = useMemo<[string, string]>(() => [looks.home.shirt, looks.away.shirt], [looks]);
+  const crests = useMemo<[string | undefined, string | undefined]>(() => [looks.home.teamId, looks.away.teamId], [looks]);
+
+  const ballColors = useMemo(() => ({ home: looks.home.shirt, away: looks.away.shirt }), [looks]);
 
   return (
-    <Canvas shadows="percentage" dpr={light ? [1, 1.5] : [1, 2]} camera={{ fov: 42, near: 0.5, far: 300, position: [0, 18, 30] }}>
+    <>
+    <Canvas shadows="percentage" dpr={pixelRatio(quality)} gl={{ antialias: false, powerPreference: "high-performance" }} camera={{ fov: 34, near: 0.5, far: 320, position: [0, 18, 34] }}>
       <color attach="background" args={[stadium.sky]} />
-      <fog attach="fog" args={[stadium.sky, 60, 140]} />
-      <hemisphereLight args={[stadium.hemiSky, stadium.hemiGround, stadium.hemiIntensity]} />
-      <ambientLight intensity={0.25} />
+      <fog attach="fog" args={[stadium.horizon, 60, stadium.shape === "arena" ? 210 : 420]} />
+      <hemisphereLight args={["#dbe7ff", stadium.grass[1], stadium.ambient]} />
+      {/* Lampu utama + lampu seberang: pemain punya sisi terang, sisi redup, dan garis cahaya di tepi badan. */}
       <directionalLight
         position={stadium.sunPosition}
         intensity={stadium.sunIntensity}
         color={stadium.sunColor}
         castShadow
-        shadow-mapSize={light ? [1024, 1024] : [2048, 2048]}
-        shadow-camera-left={-34}
-        shadow-camera-right={34}
-        shadow-camera-top={26}
-        shadow-camera-bottom={-26}
+        shadow-mapSize={quality === 2 ? [4096, 4096] : quality === 1 ? [2048, 2048] : [1024, 1024]}
+        shadow-camera-left={-26}
+        shadow-camera-right={26}
+        shadow-camera-top={20}
+        shadow-camera-bottom={-20}
         shadow-camera-far={90}
-        shadow-bias={-0.0004}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.02}
       />
-      <directionalLight position={[-14, 20, -16]} intensity={0.9} color="#cfe0ff" />
+      <directionalLight position={[-16, 18, -20]} intensity={stadium.sunIntensity * 0.45} color={stadium.shape === "arena" ? "#cfe4ff" : "#8fa8ff"} />
+      {/* Pantulan lampu arena pada kulit, sepatu, dan lantai kaca (dihitung sekali). */}
+      <Environment resolution={128} frames={1}>
+        <color attach="background" args={[stadium.horizon]} />
+        <Lightformer intensity={3} position={[0, 12, -14]} scale={[40, 3, 1]} />
+        <Lightformer intensity={3} position={[0, 12, 14]} scale={[40, 3, 1]} />
+        <Lightformer intensity={2.5} color={stadium.neon[0]} position={[-22, 6, 0]} rotation={[0, Math.PI / 2, 0]} scale={[24, 2, 1]} />
+        <Lightformer intensity={2.5} color={stadium.neon[1]} position={[22, 6, 0]} rotation={[0, -Math.PI / 2, 0]} scale={[24, 2, 1]} />
+      </Environment>
 
-      <Pitch grass={stadium.grass} />
-      <Stadium
-        cheerRef={cheerRef}
-        preset={preset}
-        colors={fanColors}
-        crests={[looks.home.teamId, looks.away.teamId]}
-      />
       <Suspense fallback={null}>
+        <Pitch preset={stadium} viewRef={viewRef} cheerRef={cheerRef} teamColors={teamColors} />
+        <Stadium cheerRef={cheerRef} viewRef={viewRef} preset={stadium} colors={fanColors} crests={crests} quality={quality} />
+        <Coaches viewRef={viewRef} cheerRef={cheerRef} neon={stadium.neon} bench={stadium.shape === "arena" ? 0.75 : 0.3} />
         {view.state.players.map((p, i) => (
-          <MatchPlayer key={p.id} player={p} index={i} look={looks[p.team]} viewRef={viewRef} />
+          // Batas sendiri-sendiri: pemain pengganti yang wajahnya belum termuat tidak membuat stadion ikut hilang.
+          <Suspense key={p.id} fallback={null}>
+            <MatchPlayer player={p} index={i} look={looks[p.team]} viewRef={viewRef} />
+          </Suspense>
         ))}
+        {/* Di dalam batas yang sama dengan stadion: laga baru berjalan setelah semuanya siap. */}
+        <SimRunner viewRef={viewRef} controlsRef={controlsRef} cheerRef={cheerRef} onHud={onHud} />
+        <Ready onReady={setReady} />
       </Suspense>
-      <Ball3D viewRef={viewRef} />
+      <Ball3D viewRef={viewRef} controlsRef={controlsRef} />
+      <BallMarker viewRef={viewRef} colors={ballColors} />
 
-      <SimRunner viewRef={viewRef} controlsRef={controlsRef} cheerRef={cheerRef} onHud={onHud} />
       <CameraController viewRef={viewRef} controlsRef={controlsRef} cheerRef={cheerRef} />
       <FreeCamera viewRef={viewRef} controlsRef={controlsRef} />
+      <Effects quality={quality} />
+      <SlowGuard key={quality} onSlow={() => setQuality((q) => Math.max(0, q - 1) as Quality)} />
     </Canvas>
+      {!ready && <LoadingVeil name={stadium.name} neon={stadium.neon} />}
+    </>
   );
 }
 

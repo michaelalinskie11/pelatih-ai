@@ -9,6 +9,7 @@ import { type League, type News, standings } from "@/game/league";
 import { teamById } from "@/game/teams";
 import { factCheck, type TeamSummary } from "./factcheck";
 import { NEWS_LINES, SHARED_LINES } from "./newsLines";
+import { nearMiss } from "./spelling";
 
 export interface NewsInput {
   round: number;
@@ -78,27 +79,9 @@ export function newsFacts(n: NewsInput): string[] {
 
 const summary = (name: string, goals: number): TeamSummary => ({ name, goals, shots: 0, passes: 0, steals: 0, saves: 0, possessionPct: 0, staminaPct: 0 });
 
-function distance(a: string, b: string): number {
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    row = next;
-  }
-  return row[b.length];
-}
-
-/** Kata yang beda satu huruf dari nama tim/pemain ("Keripuk", "Borusia"), atau null. */
-export function misspelledName(n: NewsInput, text: string): string | null {
-  const words = (t: string) => t.toLowerCase().match(/[\p{L}]+/gu) ?? [];
-  const names = [n.teamId, n.oppId, n.leaderId].flatMap((id) => [teamById(id).name, ...teamById(id).squad.map((p) => p.name)]);
-  const known = new Set(names.flatMap(words).filter((w) => w.length >= 6));
-  for (const w of words(text)) {
-    if (w.length < 5 || known.has(w)) continue;
-    for (const k of known) if (distance(w, k) === 1) return w;
-  }
-  return null;
-}
+/** Nama tim/pemain yang salah eja ("Keripuk", "Borusia"), atau null. */
+export const misspelledName = (n: NewsInput, text: string) =>
+  nearMiss([n.teamId, n.oppId, n.leaderId].flatMap((id) => [teamById(id).name, ...teamById(id).squad.map((p) => p.name)]), text);
 
 /** Alasan judul/kalimat pembuka AI ditolak, atau null jika layak terbit. */
 export function newsProblem(n: NewsInput, headline: string, intro: string): string | null {

@@ -9,73 +9,78 @@ export interface StadiumPreset {
   tagline: string;
   /** Warna langit/latar & kabut. */
   sky: string;
+  /** Warna cakrawala (langit bergradasi dari `sky` ke sini). */
+  horizon: string;
   /** Matahari / lampu utama. */
   sunColor: string;
   sunIntensity: number;
   sunPosition: [number, number, number];
-  hemiSky: string;
-  hemiGround: string;
-  hemiIntensity: number;
+  /** Cahaya pantulan dari sekeliling. */
+  ambient: number;
   grass: [string, string];
-  standColor: [string, string];
+  /** Lampu neon sisi tuan rumah dan tamu. */
+  neon: [string, string];
+  floor: "rumput" | "kaca";
+  /** "arena" = tribun dua tingkat beratap cincin; "kampung" = tribun rendah di lapangan terbuka. */
+  shape: "arena" | "kampung";
   /** 0..1: seberapa penuh tribun. */
   crowd: number;
-  floodlights: boolean;
-  /** Atap di atas seluruh lapangan (arena tertutup). */
-  indoor: boolean;
+  /** Seberapa terang penonton dibanding lapangan. */
+  crowdLight: number;
 }
 
+// ID lama dipertahankan agar simpanan liga pemain tetap cocok.
 export const STADIUMS: StadiumPreset[] = [
   {
     id: "gelora-malam",
-    name: "Gelora Malam",
-    tagline: "Lampu sorot, tribun penuh",
-    sky: "#0b1222",
-    sunColor: "#fff6e0",
-    sunIntensity: 2.6,
-    sunPosition: [12, 32, 18],
-    hemiSky: "#bcd3ff",
-    hemiGround: "#1b2a1e",
-    hemiIntensity: 0.9,
-    grass: ["#3f9b4a", "#47a853"],
-    standColor: ["#4a4f63", "#565c73"],
+    name: "Neo Gelora",
+    tagline: "Arena malam, layar raksasa, tribun penuh",
+    sky: "#04060d",
+    horizon: "#0c1a33",
+    sunColor: "#f3f7ff",
+    sunIntensity: 3.4,
+    sunPosition: [14, 30, 16],
+    ambient: 0.5,
+    grass: ["#234a1a", "#416f28"],
+    neon: ["#18d6ff", "#ff2e88"],
+    floor: "rumput",
+    shape: "arena",
     crowd: 1,
-    floodlights: true,
-    indoor: false,
+    crowdLight: 0.62,
   },
   {
     id: "lapangan-kampung",
     name: "Lapangan Kampung",
-    tagline: "Sore hari, penonton seadanya",
-    sky: "#f0a35e",
-    sunColor: "#ffd2a1",
-    sunIntensity: 2.2,
-    sunPosition: [-30, 14, 10],
-    hemiSky: "#ffd9b0",
-    hemiGround: "#4a5a2e",
-    hemiIntensity: 1.1,
-    grass: ["#5d9a3a", "#679f43"],
-    standColor: ["#8a6a4a", "#9a7a58"],
-    crowd: 0.35,
-    floodlights: false,
-    indoor: false,
+    tagline: "Senja, lampu gantung, warga satu RT",
+    sky: "#2b3f74",
+    horizon: "#ff9a52",
+    sunColor: "#ffb36b",
+    sunIntensity: 3.6,
+    sunPosition: [-26, 11, -9],
+    ambient: 0.75,
+    grass: ["#3a5a1c", "#6b8a2e"],
+    neon: ["#ffc46b", "#ff8a3d"],
+    floor: "rumput",
+    shape: "kampung",
+    crowd: 0.75,
+    crowdLight: 0.9,
   },
   {
     id: "gor-tertutup",
-    name: "GOR Tertutup",
-    tagline: "Arena indoor, lampu putih",
-    sky: "#15171c",
-    sunColor: "#f4f8ff",
-    sunIntensity: 2.4,
-    sunPosition: [2, 30, 4],
-    hemiSky: "#e8eef8",
-    hemiGround: "#2a2d33",
-    hemiIntensity: 1.2,
-    grass: ["#2f8f57", "#36985f"],
-    standColor: ["#3a3f4a", "#444a57"],
-    crowd: 0.75,
-    floodlights: false,
-    indoor: true,
+    name: "Kubah Kaca 2099",
+    tagline: "Lantai LED yang bereaksi pada bola",
+    sky: "#03040a",
+    horizon: "#150b2e",
+    sunColor: "#dfe8ff",
+    sunIntensity: 2.2,
+    sunPosition: [6, 32, 12],
+    ambient: 0.42,
+    grass: ["#0b1020", "#131b33"],
+    neon: ["#00f0ff", "#a24bff"],
+    floor: "kaca",
+    shape: "arena",
+    crowd: 0.95,
+    crowdLight: 0.5,
   },
 ];
 
