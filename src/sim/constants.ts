@@ -37,10 +37,31 @@ export const MAX_CONTROL_SPEED = 14;
 
 export const PASS_SPEED_MIN = 9;
 export const PASS_SPEED_MAX = 17;
-export const SHOT_SPEED = 21;
+export const SHOT_SPEED = 25;
 export const KICK_COOLDOWN = 0.35;
+/**
+ * Aturan di bawah ini menutup celah yang ditemukan otak RL pada latihan pertamanya (9 gol per menit):
+ * ia "menembak" menembus badan bek, mengejar bolanya sendiri, lalu mencetak gol dari jarak dekat
+ * ke gawang yang kipernya diam di garis.
+ */
+/** Setelah menembak, penembak tidak langsung bisa menguasai bolanya lagi. */
+export const SHOT_COOLDOWN = 0.9;
+/** Bola kencang yang lewat sedekat ini dengan lawan membentur badannya. */
+export const BLOCK_RADIUS = 0.5;
+/** Jarak terjauh untuk menembak, untuk semua otak. Tanpa batas ini RL memakai tembakan sebagai umpan kilat 30 meter. */
+export const MAX_SHOT_DISTANCE = 15;
+/**
+ * Kiper: tambahan jangkauan (meter) dan peluang menangkap bola kencang. Bersama SHOT_SPEED, angka ini dipilih
+ * dari sapuan 1500 laga per kombinasi di GPU agar laga 2 menit menghasilkan rata-rata sekitar 2,7 gol.
+ */
+export const KEEPER_REACH = 0.2;
+export const KEEPER_CATCH = 0.45;
+/** Kiper menyergap bola di kaki penyerang jauh lebih efektif daripada pemain lapangan. */
+export const KEEPER_STEAL_RATE = 5;
+/** Kiper keluar dari garis saat pembawa bola lawan sedekat ini dengan gawang (meter). */
+export const KEEPER_RUSH_DISTANCE = 6.5;
 /** Peluang per detik pemain lawan yang menempel berhasil merebut bola. */
-export const STEAL_RATE = 1.6;
+export const STEAL_RATE = 2.4;
 
 /** Di atas kecepatan ini pemain dianggap sprint dan staminanya terkuras. */
 export const SPRINT_THRESHOLD = 4.6;

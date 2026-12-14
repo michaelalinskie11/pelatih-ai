@@ -1,3 +1,5 @@
+import type { NeuralAction, NeuralBrain } from "./neural";
+
 // Tipe data simulasi pertandingan.
 // Simulasi berjalan di 2D (lapangan datar): x = panjang lapangan, y = lebar.
 // Tampilan 3D hanya MEMBACA state ini, tidak pernah mengubahnya.
@@ -120,6 +122,11 @@ export interface MatchState {
   events: MatchEvent[];
   /** State generator angka acak (agar simulasi bisa diulang persis sama dengan seed yang sama). */
   rng: number;
+  /** Tim yang pemain lapangannya digerakkan otak hasil latihan (kosong = otak aturan). */
+  neural: Partial<Record<TeamId, NeuralBrain>>;
+  /** Aksi otak RL yang sedang berlaku, per indeks pemain, dan hitungan langkah sejak keputusan terakhir. */
+  neuralActions: (NeuralAction | undefined)[];
+  neuralTick: number;
   /** Tim yang menendang bola saat kickoff berikutnya. */
   kickoffTeam: TeamId;
 }

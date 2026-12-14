@@ -67,8 +67,8 @@ export interface OpponentStyle {
   desc: string;
   tactics: Tactics;
   /**
-   * Penangkal terbaik menurut matriks simulasi (scripts/tactics-matrix.ts,
-   * 20 laga per kombinasi). Dipakai agar saran AI berdasar data, bukan tebakan.
+   * Penangkal terbaik menurut simulasi GPU (rl/tactics.py, 81 kombinasi x 250 laga per gaya;
+   * rl/counter.py untuk otak RL). Dipakai agar saran AI berdasar data, bukan tebakan.
    */
   counter: string;
 }
@@ -81,7 +81,7 @@ export const OPPONENT_STYLES: OpponentStyle[] = [
     emoji: "🔥",
     desc: "Menekan habis-habisan dengan garis pertahanan tinggi",
     tactics: { defensiveLine: 0.85, pressing: 0.92, width: 0.55, directness: 0.6 },
-    counter: "serang lewat sayap (lebar serangan tinggi) dan sabar menunggu lawan kelelahan; pressing tinggi mereka menguras stamina",
+    counter: "balas menekan dengan garis pertahanan dan pressing tinggi; bertahan dalam justru memberi mereka ruang",
   },
   {
     id: "parkir-bus",
@@ -89,7 +89,7 @@ export const OPPONENT_STYLES: OpponentStyle[] = [
     emoji: "🚌",
     desc: "Bertahan sangat dalam dan rapat, menunggu kesempatan",
     tactics: { defensiveLine: 0.1, pressing: 0.15, width: 0.3, directness: 0.45 },
-    counter: "tekan habis-habisan dengan garis pertahanan tinggi, atau kuasai bola dengan umpan pendek sabar",
+    counter: "kurung mereka dengan garis pertahanan dan pressing tinggi, jangan bermain terlalu sabar",
   },
   {
     id: "tiki-taka",
@@ -97,7 +97,7 @@ export const OPPONENT_STYLES: OpponentStyle[] = [
     emoji: "🎯",
     desc: "Umpan pendek sabar dan menguasai bola",
     tactics: { defensiveLine: 0.6, pressing: 0.6, width: 0.6, directness: 0.15 },
-    counter: "serang lewat sayap dan tekan agar mereka tidak nyaman mengalirkan umpan pendek",
+    counter: "tekan tinggi agar umpan pendek mereka terpotong, lalu serang langsung lewat tengah",
   },
   {
     id: "serangan-balik",
@@ -105,8 +105,21 @@ export const OPPONENT_STYLES: OpponentStyle[] = [
     emoji: "⚡",
     desc: "Bertahan dulu lalu menyerang secepat kilat",
     tactics: { defensiveLine: 0.25, pressing: 0.35, width: 0.5, directness: 0.9 },
-    counter: "main seimbang, jangan menaikkan garis pertahanan terlalu tinggi, dan manfaatkan sayap",
+    counter: "rebut bola secepatnya dengan garis dan pressing tinggi, lalu serang langsung sebelum mereka kembali",
   },
 ];
+
+/** Lawan dari Akademi AI: digerakkan otak hasil reinforcement learning, jadi tidak punya angka taktik. */
+export const SELF_TAUGHT: OpponentStyle = {
+  id: "akademi-ai",
+  name: "Otak AI",
+  emoji: "",
+  desc: "Belajar futsal sendiri lewat jutaan percobaan, tanpa diberi aturan",
+  tactics: { defensiveLine: 0.5, pressing: 0.5, width: 0.5, directness: 0.5 },
+  counter: "naikkan garis pertahanan dan pressing sejak awal; bermain seimbang membuat tim ini leluasa",
+};
+
+/** Gaya lawan menurut ID, termasuk lawan Akademi AI yang tidak muncul di menu. */
+export const opponentStyle = (id: unknown): OpponentStyle => [...OPPONENT_STYLES, SELF_TAUGHT].find((s) => s.id === id) ?? OPPONENT_STYLES[0];
 
 export const BALANCED: Tactics = { defensiveLine: 0.5, pressing: 0.5, width: 0.5, directness: 0.5 };

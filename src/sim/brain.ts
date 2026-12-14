@@ -9,6 +9,7 @@ import {
   GOAL_HALF,
   HALF_LENGTH,
   HALF_WIDTH,
+  KEEPER_RUSH_DISTANCE,
   PASS_SPEED_MAX,
   PASS_SPEED_MIN,
   PLAYER_MAX_SPEED,
@@ -97,11 +98,36 @@ function keeperIntent(s: MatchState, p: Player): MoveIntent {
   if (ballFree && nearGoal) {
     return { target: predictBall(s, 0.15), speed: GK_MAX_SPEED };
   }
+  // Lawan membawa bola di depan gawang: keluar dan persempit ruang tembaknya.
+  const owner = s.ball.owner ? s.players.find((o) => o.id === s.ball.owner) : undefined;
+  if (owner && owner.team !== p.team && dist(s.ball.pos, goal) < KEEPER_RUSH_DISTANCE) {
+    return { target: s.ball.pos, speed: GK_MAX_SPEED };
+  }
   // Selain itu: berdiri di garis antara bola dan tengah gawang.
   const toBall = norm(sub(s.ball.pos, goal));
   const spot = add(goal, scale(toBall, 1.3));
   spot.y = clamp(spot.y, -GOAL_HALF - 0.3, GOAL_HALF + 0.3);
   return { target: spot, speed: GK_MAX_SPEED };
+}
+
+/**
+ * Penjagaan bek: dua penyerang lawan yang paling dekat ke gawang kita dibagi ke dua bek (yang terdekat
+ * mengambil yang paling berbahaya). Saat kita menguasai bola, cukup satu bek yang menjaga penyerang terdepan.
+ * Ditambahkan setelah otak RL pertama menang telak hanya dengan menaruh penyerang di samping kiper kita.
+ */
+function markIntent(s: MatchState, p: Player, spot: Vec, attacking: boolean): MoveIntent | null {
+  if (p.role !== "DEF") return null;
+  const goal = ownGoal(p.team);
+  const threats = opponents(s, p)
+    .filter((o) => o.role !== "GK")
+    .sort((a, b) => dist(a.pos, goal) - dist(b.pos, goal));
+  const partner = s.players.find((o) => o.team === p.team && o.role === "DEF" && o.id !== p.id);
+  const closest = !partner || dist(p.pos, threats[0].pos) <= dist(partner.pos, threats[0].pos);
+  if (attacking && !closest) return null;
+  const mark = threats[closest ? 0 : 1];
+  // Hanya jika ia sudah berada di belakang posisi formasi kita.
+  if (toNorm(p.team, mark.pos).x > toNorm(p.team, spot).x - 0.02) return null;
+  return { target: add(mark.pos, norm(sub(goal, mark.pos))), speed: PLAYER_MAX_SPEED * 0.95 };
 }
 
 export function offBallIntent(s: MatchState, p: Player): MoveIntent {
@@ -126,7 +152,8 @@ export function offBallIntent(s: MatchState, p: Player): MoveIntent {
     }
   }
 
-  return { target: formationSpot(s, p, weHaveBall), speed: PLAYER_MAX_SPEED * 0.8 };
+  const spot = formationSpot(s, p, weHaveBall);
+  return markIntent(s, p, spot, weHaveBall) ?? { target: spot, speed: PLAYER_MAX_SPEED * 0.8 };
 }
 
 // ---------------------------------------------------------------------------
@@ -151,6 +178,12 @@ export function dribbleIntent(s: MatchState, p: Player): MoveIntent {
 
 function pressure(s: MatchState, p: Player): number {
   return Math.min(...opponents(s, p).map((o) => dist(o.pos, p.pos)));
+}
+
+/** Umpan kiper harus aman: jalurnya terbuka dan penerimanya tidak ditempel lawan. */
+function safeForKeeper(s: MatchState, p: Player, r: Player): boolean {
+  const to = add(r.pos, scale(r.vel, 0.4));
+  return opponents(s, p).every((o) => distToSegment(o.pos, p.pos, to) > 1.5 && dist(o.pos, to) > 2.5);
 }
 
 function passScore(s: MatchState, p: Player, r: Player): number {
@@ -187,9 +220,12 @@ export function onBallDecision(s: MatchState, p: Player): KickIntent | null {
   const angleOk = Math.abs(p.pos.y) < 8;
   if (!keeper && toGoal < shootRange && angleOk) {
     const blockers = opponents(s, p).filter((o) => o.role !== "GK" && distToSegment(o.pos, p.pos, goal) < 0.9).length;
-    const chance = blockers > 0 ? 0.05 : toGoal < 6 ? 0.85 : 0.25 + t.directness * 0.35;
+    const chance = blockers > 0 ? 0.05 : toGoal < 6 ? 0.9 : 0.4 + t.directness * 0.35;
     if (random(s) < chance) {
-      const aimY = randRange(s, -GOAL_HALF * 0.8, GOAL_HALF * 0.8);
+      // Arahkan ke sudut yang jauh dari kiper.
+      const goalie = opponents(s, p).find((o) => o.role === "GK");
+      const corner = goalie && goalie.pos.y > 0 ? -1 : 1;
+      const aimY = corner * randRange(s, 0.35, 0.85) * GOAL_HALF;
       const aim = v(goal.x, aimY);
       // Makin jauh, makin tidak akurat; penembak hebat lebih akurat dan lebih keras.
       const error = (random(s) - 0.5) * (0.06 + toGoal * 0.012) * shotErrorFactor(p.attrs);
@@ -202,6 +238,7 @@ export function onBallDecision(s: MatchState, p: Player): KickIntent | null {
   // 2) Mengoper.
   let best: { r: Player; score: number } | null = null;
   for (const r of teammates(s, p)) {
+    if (keeper && !safeForKeeper(s, p, r)) continue;
     const score = passScore(s, p, r);
     if (!best || score > best.score) best = { r, score };
   }

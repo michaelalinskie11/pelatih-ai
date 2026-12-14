@@ -47,10 +47,12 @@ interface Props {
   loading: boolean;
   error: string | null;
   disabled: boolean;
+  /** Tim ini belajar sendiri dan tidak mengenal instruksi taktik; hanya pergantian pemain yang berlaku. */
+  selfTaught?: boolean;
   onSend: (text: string) => Promise<boolean>;
 }
 
-export default function CoachPanel({ teamName, accent, tactics, messages, loading, error, disabled, onSend }: Props) {
+export default function CoachPanel({ teamName, accent, tactics, messages, loading, error, disabled, selfTaught = false, onSend }: Props) {
   const [input, setInput] = useState("");
   const logEnd = useRef<HTMLDivElement>(null);
 
@@ -73,16 +75,20 @@ export default function CoachPanel({ teamName, accent, tactics, messages, loadin
           <div className="font-display bg-signal px-3 py-1.5 text-xs font-bold uppercase tracking-[0.2em] text-ink">Asisten pelatih</div>
           <div className="font-display flex items-center px-3 text-sm font-semibold uppercase tracking-wide text-muted">{teamName}</div>
         </div>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-2 px-4 py-3">
-          {TACTIC_KEYS.map((k) => (
-            <TacticBar key={k} k={k} value={tactics[k]} accent={accent} />
-          ))}
-        </div>
+        {selfTaught ? (
+          <p className="px-4 py-3 text-sm leading-relaxed">Tim ini bermain dengan otak hasil belajar sendiri. Instruksi taktik tidak berpengaruh, tetapi kamu tetap bisa mengganti pemain.</p>
+        ) : (
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2 px-4 py-3">
+            {TACTIC_KEYS.map((k) => (
+              <TacticBar key={k} k={k} value={tactics[k]} accent={accent} />
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3 text-sm">
         {messages.length === 0 && (
-          <p className="text-muted">Ketik instruksi seperti &quot;lawan mulai capek, tekan sekarang&quot; atau &quot;ganti nomor 9 dengan 7&quot;.</p>
+          <p className="text-muted">Ketik {!selfTaught && <>instruksi seperti &quot;lawan mulai capek, tekan sekarang&quot; atau </>}&quot;ganti nomor 9 dengan 7&quot;.</p>
         )}
         {messages.map((m) => (
           <div key={m.id} className={m.from === "pelatih" ? "flex justify-end" : ""}>
@@ -107,7 +113,7 @@ export default function CoachPanel({ teamName, accent, tactics, messages, loadin
       {error && <div className="mx-3 mb-2 border-l-2 border-live bg-ink px-3 py-2 text-xs">{error}</div>}
 
       <div className="flex flex-wrap gap-1 px-3">
-        {QUICK.map(([label, text]) => (
+        {QUICK.filter(([label]) => !selfTaught || label.startsWith("Ganti")).map(([label, text]) => (
           <button
             key={label}
             onClick={() => send(text)}

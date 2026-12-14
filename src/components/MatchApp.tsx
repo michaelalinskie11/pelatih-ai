@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { levelOf, OPPONENT_STYLES, TACTIC_INFO } from "@/coach/tactics";
+import { levelOf, opponentStyle, TACTIC_INFO } from "@/coach/tactics";
 import { fulltimeLine, goalShout, kickoffLine, saveLine, shotLine, subLine } from "@/coach/voiceLines";
 import { matchInfo, parseSubCommand, playerFromSimId } from "@/game/matchInfo";
 import { type MatchSetup, stadiumById } from "@/game/setup";
 import { orderForFormation, overall, type PlayerProfile, toPlayerInput } from "@/game/teams";
+import type { NeuralBrain } from "@/sim/neural";
 import type { TeamId } from "@/sim/types";
 import CoachPanel, { type CoachMessage } from "./coach/CoachPanel";
 import { CommentatorVoice, hasIndonesianVoice, onVoicesChanged } from "./match/commentatorVoice";
@@ -39,14 +40,16 @@ interface Props {
   setup: MatchSetup;
   seed: number;
   onExit: () => void;
+  /** Tim yang digerakkan otak hasil reinforcement learning (Akademi AI). */
+  neural?: Partial<Record<TeamId, NeuralBrain>>;
   /** Laga liga: dipanggil sekali saat peluit akhir, dan laganya tidak bisa diulang. */
   onFinish?: (result: { us: number; them: number; scorers: string[] }) => void;
 }
 
-export default function MatchApp({ setup, seed, onExit, onFinish }: Props) {
+export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Props) {
   const info = useMemo(() => matchInfo(setup), [setup]);
   const stadium = stadiumById(setup.stadiumId);
-  const style = OPPONENT_STYLES.find((s) => s.id === setup.away.styleId) ?? OPPONENT_STYLES[0];
+  const style = opponentStyle(setup.away.styleId);
   const duration = setup.minutes * 60;
 
   const [round, setRound] = useState(0); // naik saat "Main lagi"
@@ -60,8 +63,9 @@ export default function MatchApp({ setup, seed, onExit, onFinish }: Props) {
       duration,
       tactics: { away: style.tactics },
       lineups: { home: lineup("home"), away: lineup("away") },
+      neural,
     });
-  }, [info, setup, seed, round, duration, style]);
+  }, [info, setup, seed, round, duration, style, neural]);
 
   const [controls, setControls] = useState<Controls>({ paused: false, speed: 1, camera: "tv" });
   const [hud, setHud] = useState<HudData | null>(null);
@@ -288,6 +292,11 @@ export default function MatchApp({ setup, seed, onExit, onFinish }: Props) {
 
   async function sendInstruction(text: string): Promise<boolean> {
     if (handleSubCommand(text)) return true;
+    if (neural?.home) {
+      pushMessage({ from: "pelatih", text });
+      pushMessage({ from: "asisten", text: "Tim ini bermain dengan otaknya sendiri, Coach. Saya hanya bisa membantu mengganti pemain." });
+      return true;
+    }
     const s = view.state;
     setCoachError(null);
     setCoachLoading(true);
@@ -457,6 +466,7 @@ export default function MatchApp({ setup, seed, onExit, onFinish }: Props) {
             loading={coachLoading}
             error={coachError}
             disabled={hud.phase !== "play" && hud.phase !== "goal"}
+            selfTaught={!!neural?.home}
             onSend={sendInstruction}
           />
         </aside>

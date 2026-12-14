@@ -4,17 +4,22 @@
 import {
   BALL_FRICTION,
   BALL_RADIUS,
+  BLOCK_RADIUS,
   CONTROL_RADIUS,
   DT,
   GOAL_HALF,
   GOAL_PAUSE,
   HALF_LENGTH,
   HALF_WIDTH,
+  KEEPER_CATCH,
+  KEEPER_REACH,
+  KEEPER_STEAL_RATE,
   KICK_COOLDOWN,
   MATCH_DURATION,
   MAX_CONTROL_SPEED,
   PLAYER_ACCEL,
   PLAYER_RADIUS,
+  SHOT_COOLDOWN,
   SPRINT_THRESHOLD,
   STAMINA_DRAIN,
   STAMINA_RECOVERY,
@@ -24,6 +29,7 @@ import {
 } from "./constants";
 import { keeperCatchBonus, keeperReachBonus, paceFactor, staminaDrainFactor } from "./attributes";
 import { attackDir, dribbleIntent, offBallIntent, onBallDecision, toWorld, type KickIntent } from "./brain";
+import { decide, FRAME_SKIP, type NeuralBrain, neuralKick, neuralMove } from "./neural";
 import { random } from "./rng";
 import {
   AVERAGE_ATTRS,
@@ -63,6 +69,8 @@ export interface MatchOptions {
   lineups?: Partial<Record<TeamId, PlayerInput[]>>;
   /** Lama pertandingan dalam detik simulasi (bawaan MATCH_DURATION). */
   duration?: number;
+  /** Tim yang memakai otak hasil reinforcement learning. */
+  neural?: Partial<Record<TeamId, NeuralBrain>>;
 }
 
 function makePlayer(team: TeamId, slot: (typeof FORMATION)[number], input: PlayerInput): Player {
@@ -87,7 +95,7 @@ function makePlayer(team: TeamId, slot: (typeof FORMATION)[number], input: Playe
 
 export function createMatch(seed = 1, options: MatchOptions | Partial<Record<TeamId, Tactics>> = {}): MatchState {
   // Kompatibel dengan pemanggilan lama: createMatch(seed, { home: taktik, away: taktik }).
-  const opts: MatchOptions = "home" in options || "away" in options ? { tactics: options as Partial<Record<TeamId, Tactics>> } : (options as MatchOptions);
+  const opts: MatchOptions = ("home" in options || "away" in options) ? { tactics: options as Partial<Record<TeamId, Tactics>> } : (options as MatchOptions);
   const players: Player[] = [];
   for (const team of ["home", "away"] as TeamId[]) {
     const lineup = opts.lineups?.[team] ?? genericLineup();
@@ -109,6 +117,9 @@ export function createMatch(seed = 1, options: MatchOptions | Partial<Record<Tea
     events: [],
     rng: seed >>> 0,
     kickoffTeam: "home",
+    neural: opts.neural ?? {},
+    neuralActions: [],
+    neuralTick: 0,
   };
   resetKickoff(state);
   return state;
@@ -120,6 +131,7 @@ function log(s: MatchState, type: MatchEventType, team: TeamId, player: string, 
 
 /** Semua pemain kembali ke separuh lapangan sendiri, bola di tengah untuk tim yang kickoff. */
 function resetKickoff(s: MatchState) {
+  s.neuralTick = 0;
   for (const p of s.players) {
     const kicker = p.team === s.kickoffTeam && p.role === "FWD";
     const n = kicker ? v(0.49, 0) : v(Math.min(p.base.x, 0.42), p.base.y);
@@ -208,7 +220,7 @@ function kick(s: MatchState, p: Player, intent: KickIntent) {
   // Bola mulai sedikit di depan kaki agar tidak langsung "menempel" lagi.
   s.ball.pos = add(p.pos, scale(intent.dir, PLAYER_RADIUS + BALL_RADIUS + 0.15));
   s.ball.height = intent.kind === "shot" ? 0.5 : intent.speed > 14 ? 0.9 : 0.1;
-  p.cooldown = KICK_COOLDOWN;
+  p.cooldown = intent.kind === "shot" ? SHOT_COOLDOWN : KICK_COOLDOWN;
   if (intent.kind === "shot") {
     s.stats[p.team].shots++;
     log(s, "shot", p.team, p.id);
@@ -235,7 +247,8 @@ function updateBallControl(s: MatchState) {
     // Lawan yang menempel bisa merebut bola.
     for (const o of s.players) {
       if (o.team === owner.team || o.cooldown > 0) continue;
-      if (dist(o.pos, ball.pos) < CONTROL_RADIUS && random(s) < STEAL_RATE * DT) {
+      const [reach, rate] = o.role === "GK" ? [CONTROL_RADIUS + KEEPER_REACH + keeperReachBonus(o.attrs), KEEPER_STEAL_RATE] : [CONTROL_RADIUS, STEAL_RATE];
+      if (dist(o.pos, ball.pos) < reach && random(s) < rate * DT) {
         ball.owner = o.id;
         ball.lastTouch = o.id;
         owner.cooldown = 0.8;
@@ -254,18 +267,24 @@ function updateBallControl(s: MatchState) {
   let bestD = Infinity;
   for (const p of s.players) {
     if (p.cooldown > 0) continue;
-    const reach = p.role === "GK" ? CONTROL_RADIUS + 0.35 + keeperReachBonus(p.attrs) : CONTROL_RADIUS;
+    const reach = p.role === "GK" ? CONTROL_RADIUS + KEEPER_REACH + keeperReachBonus(p.attrs) : CONTROL_RADIUS;
     const d = dist(p.pos, ball.pos);
     if (d > reach) continue;
     if (speed > MAX_CONTROL_SPEED) {
       // Bola terlalu kencang: pemain biasa jarang bisa mengontrol, kiper kadang gagal menangkap.
-      const catchChance = p.role === "GK" ? 0.55 + keeperCatchBonus(p.attrs) : 0.12;
+      const catchChance = p.role === "GK" ? KEEPER_CATCH + keeperCatchBonus(p.attrs) : 0.12;
       if (random(s) > catchChance) {
         // Gagal: bola memantul dari badan, sedikit berbelok dan melambat.
         if (p.role === "GK") {
           p.cooldown = 0.3;
           ball.vel = scale({ x: ball.vel.x * 0.6, y: ball.vel.y + (random(s) - 0.5) * 8 }, 0.7);
           ball.lastTouch = p.id;
+        } else if (d < BLOCK_RADIUS && ball.lastTouch && s.players.find((o) => o.id === ball.lastTouch)?.team !== p.team) {
+          // Membentur badan lawan: bola mati langkah dan memantul pelan.
+          p.cooldown = 0.3;
+          ball.vel = { x: ball.vel.x * 0.25, y: ball.vel.y * 0.25 + (random(s) - 0.5) * 6 };
+          ball.lastTouch = p.id;
+          return;
         }
         continue;
       }
@@ -363,13 +382,30 @@ export function step(s: MatchState) {
     return;
   }
 
+  // Otak RL: semua pemainnya melihat keadaan yang sama, lalu memutuskan serentak.
+  const deciding = (s.neural.home || s.neural.away) && s.neuralTick++ % FRAME_SKIP === 0;
+  if (deciding) {
+    s.neuralActions = s.players.map((p, i) => {
+      const brain = p.role === "GK" ? undefined : s.neural[p.team];
+      return brain && decide(s, i, brain);
+    });
+  }
+
   for (const p of s.players) {
     p.cooldown = Math.max(0, p.cooldown - DT);
     p.thinkTimer = Math.max(0, p.thinkTimer - DT);
   }
 
   // Keputusan & gerakan setiap pemain.
-  for (const p of s.players) {
+  for (const [i, p] of s.players.entries()) {
+    const action = s.neuralActions[i];
+    if (action && s.neural[p.team]) {
+      const intent = deciding && s.ball.owner === p.id && p.thinkTimer <= 0 ? neuralKick(s, i, action.kick) : null;
+      if (intent) kick(s, p, intent);
+      const move = neuralMove(s, p, action.move);
+      movePlayer(p, move.target, move.speed, s);
+      continue;
+    }
     if (s.ball.owner === p.id) {
       if (p.thinkTimer <= 0) {
         p.thinkTimer = 0.25;

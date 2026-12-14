@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { finishRound, isFinished, type League, leagueMatchSetup, loadLeague, matchSeed, type Result, saveLeague } from "@/game/league";
 import { defaultSetup, type MatchSetup } from "@/game/setup";
+import Academy, { type NeuralSides } from "./academy/Academy";
 import LeagueHub from "./league/LeagueHub";
 import LeagueSetup from "./league/LeagueSetup";
 import MatchApp from "./MatchApp";
 import HomeScreen from "./menu/HomeScreen";
 import MatchMenu from "./menu/MatchMenu";
 
-type Screen = "depan" | "persahabatan" | "liga" | "laga" | "laga-liga";
+type Screen = "depan" | "persahabatan" | "liga" | "laga" | "laga-liga" | "akademi" | "laga-akademi";
 
 /** Alur aplikasi: layar depan -> persahabatan (menu -> laga) atau liga (markas -> laga -> markas). */
 export default function AppRoot() {
@@ -19,6 +20,8 @@ export default function AppRoot() {
   const [league, setLeague] = useState<League | null>(loadLeague);
   // Pengaturan laga liga dibekukan saat sepak mula: hasil dicatat sebelum layar laga ditutup.
   const [leagueMatch, setLeagueMatch] = useState<{ setup: MatchSetup; seed: number } | null>(null);
+
+  const [academyMatch, setAcademyMatch] = useState<{ setup: MatchSetup; neural: NeuralSides } | null>(null);
 
   useEffect(() => saveLeague(league), [league]);
 
@@ -54,6 +57,21 @@ export default function AppRoot() {
     );
   }
   if (screen === "laga") return <MatchApp key={matchNo} setup={setup} seed={matchNo} onExit={() => setScreen("persahabatan")} />;
+  if (screen === "akademi") {
+    return (
+      <Academy
+        onHome={() => setScreen("depan")}
+        onKickoff={(s, neural) => {
+          setAcademyMatch({ setup: s, neural });
+          setMatchNo((n) => n + 1);
+          setScreen("laga-akademi");
+        }}
+      />
+    );
+  }
+  if (screen === "laga-akademi" && academyMatch) {
+    return <MatchApp key={matchNo} setup={academyMatch.setup} neural={academyMatch.neural} seed={matchNo} onExit={() => setScreen("akademi")} />;
+  }
   if (screen === "laga-liga" && leagueMatch) {
     return (
       <MatchApp
@@ -85,5 +103,5 @@ export default function AppRoot() {
       />
     );
   }
-  return <HomeScreen league={league} onFriendly={() => setScreen("persahabatan")} onLeague={() => setScreen("liga")} />;
+  return <HomeScreen league={league} onFriendly={() => setScreen("persahabatan")} onLeague={() => setScreen("liga")} onAcademy={() => setScreen("akademi")} />;
 }

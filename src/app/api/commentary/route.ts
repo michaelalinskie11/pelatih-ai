@@ -1,5 +1,5 @@
 import { fulltimeAnalysis, goalCommentary, type TeamSummary } from "@/coach/commentator";
-import { OPPONENT_STYLES } from "@/coach/tactics";
+import { opponentStyle } from "@/coach/tactics";
 import { LLMError } from "@/lib/ai";
 
 const num = (v: unknown, max = 9999) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
       return Response.json({ text });
     }
     if (body.kind === "fulltime") {
-      const style = OPPONENT_STYLES.find((s) => s.id === body.opponentId) ?? OPPONENT_STYLES[0];
+      const style = opponentStyle(body.opponentId);
       const instructions = Array.isArray(body.instructions)
         ? body.instructions.slice(-12).map((i: Record<string, unknown>) => ({
             minute: num(i.minute, 40),

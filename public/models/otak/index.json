@@ -1,0 +1,156 @@
+{
+ "generations": [
+  {
+   "file": "gen0.json",
+   "minutes": 0.0,
+   "samples": 0,
+   "win": 0.0,
+   "draw": 0.0,
+   "gf": 0.0,
+   "ga": 6.2
+  },
+  {
+   "file": "gen1.json",
+   "minutes": 2.01,
+   "samples": 58195968,
+   "win": 0.0,
+   "draw": 0.064,
+   "gf": 0.02,
+   "ga": 2.92
+  },
+  {
+   "file": "gen2.json",
+   "minutes": 4.0,
+   "samples": 116391936,
+   "win": 0.268,
+   "draw": 0.266,
+   "gf": 0.97,
+   "ga": 1.4
+  },
+  {
+   "file": "gen3.json",
+   "minutes": 7.01,
+   "samples": 199753728,
+   "win": 0.905,
+   "draw": 0.071,
+   "gf": 4.34,
+   "ga": 0.45
+  },
+  {
+   "file": "gen4.json",
+   "minutes": 15.04,
+   "samples": 412090368,
+   "win": 1.0,
+   "draw": 0.0,
+   "gf": 9.23,
+   "ga": 0.22
+  },
+  {
+   "file": "gen5.json",
+   "minutes": 45.03,
+   "samples": 1292894208,
+   "win": 1.0,
+   "draw": 0.0,
+   "gf": 19.87,
+   "ga": 0.1
+  }
+ ],
+ "curve": [
+  {
+   "minutes": 0.0,
+   "samples": 0,
+   "win": 0.0,
+   "draw": 0.0,
+   "gf": 0.0,
+   "ga": 6.2
+  },
+  {
+   "minutes": 0.55,
+   "samples": 15728640,
+   "win": 0.0,
+   "draw": 0.001,
+   "gf": 0.0,
+   "ga": 5.56
+  },
+  {
+   "minutes": 1.04,
+   "samples": 29884416,
+   "win": 0.0,
+   "draw": 0.002,
+   "gf": 0.0,
+   "ga": 5.55
+  },
+  {
+   "minutes": 2.01,
+   "samples": 58195968,
+   "win": 0.0,
+   "draw": 0.064,
+   "gf": 0.02,
+   "ga": 2.92
+  },
+  {
+   "minutes": 4.0,
+   "samples": 116391936,
+   "win": 0.268,
+   "draw": 0.266,
+   "gf": 0.97,
+   "ga": 1.4
+  },
+  {
+   "minutes": 7.01,
+   "samples": 199753728,
+   "win": 0.905,
+   "draw": 0.071,
+   "gf": 4.34,
+   "ga": 0.45
+  },
+  {
+   "minutes": 10.02,
+   "samples": 287834112,
+   "win": 0.987,
+   "draw": 0.01,
+   "gf": 6.72,
+   "ga": 0.29
+  },
+  {
+   "minutes": 15.04,
+   "samples": 412090368,
+   "win": 1.0,
+   "draw": 0.0,
+   "gf": 9.23,
+   "ga": 0.22
+  },
+  {
+   "minutes": 20.03,
+   "samples": 561512448,
+   "win": 1.0,
+   "draw": 0.0,
+   "gf": 14.21,
+   "ga": 0.21
+  },
+  {
+   "minutes": 30.03,
+   "samples": 858783744,
+   "win": 1.0,
+   "draw": 0.0,
+   "gf": 18.26,
+   "ga": 0.1
+  },
+  {
+   "minutes": 40.01,
+   "samples": 1143472128,
+   "win": 1.0,
+   "draw": 0.0,
+   "gf": 19.55,
+   "ga": 0.1
+  },
+  {
+   "minutes": 45.03,
+   "samples": 1292894208,
+   "win": 1.0,
+   "draw": 0.0,
+   "gf": 19.87,
+   "ga": 0.1
+  }
+ ]
+}

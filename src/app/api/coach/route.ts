@@ -1,5 +1,5 @@
 import { askCoach, MAX_INSTRUCTION } from "@/coach/coach";
-import { BALANCED, OPPONENT_STYLES, TACTIC_KEYS } from "@/coach/tactics";
+import { BALANCED, opponentStyle, TACTIC_KEYS } from "@/coach/tactics";
 import { LLMError } from "@/lib/ai";
 import type { Tactics } from "@/sim/types";
 
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   // Jangan percaya data dari browser begitu saja: rapikan semua angka.
   const raw = (body.current ?? {}) as Record<string, unknown>;
   const current = Object.fromEntries(TACTIC_KEYS.map((k) => [k, clamp01(raw[k], BALANCED[k])])) as unknown as Tactics;
-  const opponent = OPPONENT_STYLES.find((s) => s.id === body.opponentId) ?? OPPONENT_STYLES[0];
+  const opponent = opponentStyle(body.opponentId);
   const score = (body.score ?? {}) as Record<string, unknown>;
 
   try {

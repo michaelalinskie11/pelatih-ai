@@ -9,6 +9,7 @@ interface Props {
   league: League | null;
   onFriendly: () => void;
   onLeague: () => void;
+  onAcademy: () => void;
 }
 
 function leagueStatus(league: League | null): string {
@@ -19,7 +20,7 @@ function leagueStatus(league: League | null): string {
   return `${name}, pekan ${league.round + 1} dari ${league.fixtures.length}${league.round ? `, peringkat ${position}` : ""}.`;
 }
 
-export default function HomeScreen({ league, onFriendly, onLeague }: Props) {
+export default function HomeScreen({ league, onFriendly, onLeague, onAcademy }: Props) {
   return (
     <div className="scanlines fixed inset-0 flex flex-col overflow-y-auto bg-ink">
       <TopBar />
@@ -34,10 +35,16 @@ export default function HomeScreen({ league, onFriendly, onLeague }: Props) {
             <div className="font-display text-6xl font-extrabold uppercase leading-none">{league ? "Lanjutkan liga" : "Mulai liga"}</div>
             <p className="mt-4 max-w-lg text-lg leading-snug">{leagueStatus(league)}</p>
           </button>
-          <button onClick={onFriendly} className="border border-line bg-panel px-8 py-8 text-left transition hover:border-muted hover:bg-panel-2">
-            <div className="font-display text-4xl font-bold uppercase leading-none">Laga persahabatan</div>
-            <p className="mt-4 text-muted">Satu pertandingan bebas. Tim, jersey, stadion, dan gaya main lawan kamu yang atur.</p>
-          </button>
+          <div className="grid gap-4">
+            <button onClick={onFriendly} className="border border-line bg-panel px-7 py-6 text-left transition hover:border-muted hover:bg-panel-2">
+              <div className="font-display text-3xl font-bold uppercase leading-none">Laga persahabatan</div>
+              <p className="mt-3 text-muted">Satu pertandingan bebas. Tim, jersey, stadion, dan gaya main lawan kamu yang atur.</p>
+            </button>
+            <button onClick={onAcademy} className="border border-line bg-panel px-7 py-6 text-left transition hover:border-muted hover:bg-panel-2">
+              <div className="font-display text-3xl font-bold uppercase leading-none">Akademi AI</div>
+              <p className="mt-3 text-muted">Lawan tim yang belajar futsal sendiri dari nol, atau adu dua generasinya.</p>
+            </button>
+          </div>
         </div>
       </main>
     </div>
