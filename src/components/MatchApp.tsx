@@ -71,6 +71,8 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
   const [hud, setHud] = useState<HudData | null>(null);
   const [showStats, setShowStats] = useState(false);
   const [showSubs, setShowSubs] = useState(false);
+  // Hanya berpengaruh di layar kecil: panel asisten dibuka-tutup agar tidak menutupi laga.
+  const [showCoach, setShowCoach] = useState(false);
   const [rosterVersion, setRosterVersion] = useState(0);
   const [benches, setBenches] = useState<Record<TeamId, string[]>>({ home: setup.home.bench, away: setup.away.bench });
 
@@ -304,6 +306,8 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
     try {
       const result = await postJson<{ tactics: typeof s.tactics.home; changes: NonNullable<CoachMessage["changes"]>; reply: string }>("/api/coach", {
         instruction: text,
+        teamId: info.home.team.id,
+        rivalId: info.away.team.id,
         current: s.tactics.home,
         opponentId: setup.away.styleId,
         minute: Math.round((s.t / duration) * 40),
@@ -440,12 +444,17 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
         showSubs={showSubs}
         setShowSubs={(v) => {
           setShowSubs(v);
-          if (v) setShowStats(false);
+          if (v) {
+            setShowStats(false);
+            setShowCoach(false);
+          }
         }}
         commentary={commentary}
         analysis={analysis}
         onRematch={onFinish ? undefined : rematch}
         onExit={onExit}
+        showCoach={showCoach}
+        setShowCoach={setShowCoach}
         sound={sound}
         setSound={setSound}
         voiceOn={voiceOn}
@@ -457,7 +466,7 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
         <SubsPanel info={info} hud={hud} bench={benchList} onSub={(outId, inId) => doSub("home", outId, inId)} onClose={() => setShowSubs(false)} />
       )}
       {hud && hud.phase !== "fulltime" && (
-        <aside className="absolute bottom-24 right-5 top-5 w-[min(360px,calc(100vw-2.5rem))]">
+        <aside className={`absolute inset-x-2 bottom-[4.5rem] h-[55%] md:inset-x-auto md:bottom-24 md:right-5 md:top-5 md:block md:h-auto md:w-[360px] ${showCoach && !showSubs ? "" : "hidden"}`}>
           <CoachPanel
             teamName={info.home.name}
             accent={info.home.shirt}

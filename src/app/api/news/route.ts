@@ -1,18 +1,15 @@
 import { composeNews, fallbackNews, NEWS_SYSTEM, type NewsInput, newsProblem, newsPrompt, parseNews } from "@/coach/news";
 import { TEAMS } from "@/game/teams";
-import { getProvider } from "@/lib/ai";
+import { guard } from "@/lib/ai/guard";
 
 const int = (v: unknown, min: number, max: number) => Math.max(min, Math.min(max, Math.round(Number(v) || 0)));
 const teamId = (v: unknown) => TEAMS.find((t) => t.id === v)?.id;
 
 export async function POST(request: Request) {
-  let b: Record<string, unknown>;
-  try {
-    b = await request.json();
-  } catch {
-    return Response.json({ error: "Body bukan JSON yang valid." }, { status: 400 });
-  }
-  const [mine, opp, leader] = [teamId(b?.teamId), teamId(b?.oppId), teamId(b?.leaderId)];
+  const g = await guard(request);
+  if ("refused" in g) return g.refused;
+  const { body: b, provider } = g;
+  const [mine, opp, leader] = [teamId(b.teamId), teamId(b.oppId), teamId(b.leaderId)];
   if (!mine || !opp || !leader) return Response.json({ error: "Tim tidak dikenal." }, { status: 400 });
   const input: NewsInput = {
     teamId: mine,
@@ -28,8 +25,7 @@ export async function POST(request: Request) {
   };
 
   // Model lokal kecil belum sanggup melucu dalam bahasa Indonesia (lihat catatan di news.ts).
-  const provider = getProvider();
-  if (provider.label.startsWith("ollama/")) return Response.json(fallbackNews(input));
+  if (!provider || provider.label.startsWith("ollama/")) return Response.json(fallbackNews(input));
 
   // Tiga percobaan dengan AI; jika tetap meragukan atau AI mati, terbitkan berita buatan kode.
   for (const temperature of [0.9, 0.7, 0.5]) {

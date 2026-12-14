@@ -14,7 +14,7 @@ export function NextMatch({ league }: { league: League }) {
   const style = styleOf(opp.id);
   const side = (id: string) => (
     <div className="flex min-w-0 flex-1 flex-col items-center gap-3 text-center">
-      <Crest teamId={id} size={104} />
+      <Crest teamId={id} size={88} />
       <div className="font-display text-2xl font-bold uppercase leading-none">{teamById(id).name}</div>
     </div>
   );
@@ -57,11 +57,11 @@ export function Table({ league }: { league: League }) {
           <th className="w-10 py-2 pl-2 font-normal">#</th>
           <th className="font-normal">Tim</th>
           {["Main", "M", "S", "K", "Gol", "Poin"].map((h) => (
-            <th key={h} className="w-14 text-center font-normal">
+            <th key={h} className={`w-9 text-center font-normal md:w-14 ${["M", "S", "K"].includes(h) ? "hidden sm:table-cell" : ""}`}>
               {h}
             </th>
           ))}
-          <th className="w-36 pl-3 font-normal">5 laga terakhir</th>
+          <th className="hidden w-36 pl-3 font-normal md:table-cell">5 laga terakhir</th>
         </tr>
       </thead>
       <tbody className="tabular-nums">
@@ -75,7 +75,7 @@ export function Table({ league }: { league: League }) {
               </span>
             </td>
             {[r.played, r.won, r.drawn, r.lost].map((v, k) => (
-              <td key={k} className="text-center text-muted">
+              <td key={k} className={`text-center text-muted ${k ? "hidden sm:table-cell" : ""}`}>
                 {v}
               </td>
             ))}
@@ -83,7 +83,7 @@ export function Table({ league }: { league: League }) {
               {r.gf}-{r.ga}
             </td>
             <td className="font-display text-center text-2xl font-bold">{r.points}</td>
-            <td className="pl-3">
+            <td className="hidden pl-3 md:table-cell">
               <span className="flex gap-1">
                 {r.form.slice(-5).map((f, k) => (
                   <span key={k} className={`font-display inline-flex h-5 w-5 items-center justify-center text-xs font-bold ${FORM_COLOR[f]}`}>
@@ -144,7 +144,7 @@ export function SeasonEnd({ league }: { league: League }) {
       <div className="flex flex-col justify-center px-7 py-6">
         <div className="flex items-center gap-4">
           <Crest teamId={champion.id} size={64} />
-          <h2 className="font-display text-5xl font-extrabold uppercase leading-[0.95]">{won ? "Kamu juara!" : `${champion.name} juara`}</h2>
+          <h2 className="font-display text-4xl font-extrabold uppercase leading-[0.95] md:text-5xl">{won ? "Kamu juara!" : `${champion.name} juara`}</h2>
         </div>
         <p className="mt-4 leading-relaxed">
           {won

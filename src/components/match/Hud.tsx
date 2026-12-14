@@ -46,7 +46,7 @@ function Scorebug({ info, hud, duration }: { info: MatchInfo; hud: HudData; dura
   );
   const live = hud.replay !== "on" && (hud.phase === "play" || hud.phase === "goal");
   return (
-    <div className="pointer-events-none absolute left-5 top-5 flex items-stretch shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+    <div className="pointer-events-none absolute left-2 top-2 flex origin-top-left scale-[0.85] items-stretch md:left-5 md:top-5 md:scale-100 shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
       {side("home")}
       <div className="font-display flex items-center gap-2 bg-paper px-3 text-2xl font-extrabold tabular-nums text-ink">
         <span>{hud.score.home}</span>
@@ -64,7 +64,7 @@ function Scorebug({ info, hud, duration }: { info: MatchInfo; hud: HudData; dura
         {hud.phase === "fulltime" ? "FT" : clock(Math.min(hud.t, duration))}
       </div>
       {live && (
-        <div className="font-display flex items-center gap-1.5 bg-live px-2.5 text-xs font-bold uppercase tracking-widest">
+        <div className="font-display hidden items-center gap-1.5 bg-live sm:flex px-2.5 text-xs font-bold uppercase tracking-widest">
           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
           Langsung
         </div>
@@ -92,7 +92,7 @@ function GoalCelebration({ info, goal, score, minute }: { info: MatchInfo; goal:
       <div className="animate-goal-band absolute -inset-x-[10%] top-[calc(60%-10px)] h-3 bg-signal [animation-delay:60ms]" />
       {/* Teks dipusatkan di area kiri panel asisten pelatih (lebar panel 360px + jarak). */}
       <div className="absolute left-0 right-0 top-[20%] flex h-[40%] items-center justify-center md:right-[400px]">
-        <div className="font-display flex select-none text-[clamp(64px,10vw,200px)] font-extrabold italic uppercase leading-none tracking-tight">
+        <div className="font-display flex select-none text-[clamp(42px,10vw,200px)] font-extrabold italic uppercase leading-none tracking-tight">
           {GOAL_WORD.split("").map((ch, i) => (
             <span
               key={i}
@@ -113,9 +113,9 @@ function GoalCelebration({ info, goal, score, minute }: { info: MatchInfo; goal:
             <div className="font-display text-sm font-semibold uppercase tracking-[0.25em] text-signal">
               {own ? "Gol bunuh diri" : `Gol ${minute}`} · {team.name}
             </div>
-            <div className="font-display text-4xl font-bold uppercase leading-tight">{own ? `untuk ${team.name}` : (scorer?.name ?? team.name)}</div>
+            <div className="font-display text-2xl font-bold uppercase leading-tight md:text-4xl">{own ? `untuk ${team.name}` : (scorer?.name ?? team.name)}</div>
           </div>
-          <div className="font-display flex items-center bg-signal px-5 text-4xl font-extrabold tabular-nums text-ink">
+          <div className="font-display flex items-center bg-signal px-3 text-2xl font-extrabold tabular-nums text-ink md:px-5 md:text-4xl">
             {score.home}-{score.away}
           </div>
         </div>
@@ -195,6 +195,9 @@ interface Props {
   /** Kosong untuk laga liga (tidak bisa diulang). */
   onRematch?: () => void;
   onExit: () => void;
+  /** Tombol buka-tutup asisten, hanya tampil di layar kecil. */
+  showCoach: boolean;
+  setShowCoach: (v: boolean) => void;
   sound: boolean;
   setSound: (v: boolean) => void;
   voiceOn: boolean;
@@ -227,7 +230,7 @@ export default function Hud(props: Props) {
       <Scorebug info={info} hud={hud} duration={duration} />
 
       {/* Kejadian terbaru */}
-      <div className={`pointer-events-none absolute left-5 top-[4.6rem] w-96 space-y-1 ${hud.replay === "on" ? "hidden" : ""}`}>
+      <div className={`pointer-events-none absolute left-5 top-[4.6rem] hidden w-96 space-y-1 ${hud.replay === "on" ? "" : "md:block"}`}>
         {feed.map(({ e, view }) => (
           <div key={`${e.t}-${e.type}-${e.player}`} className="animate-slide-in flex items-stretch bg-ink/85 text-sm">
             <div className="w-1" style={{ background: info[e.team].shirt }} />
@@ -247,7 +250,7 @@ export default function Hud(props: Props) {
       {/* Komentator: lower third */}
       {commentary && hud.phase !== "fulltime" && (
         // Selama tayangan ulang pindah ke kiri atas, agar tidak menutupi gawang.
-        <div className={`pointer-events-none absolute flex ${hud.replay === "on" ? "left-5 top-32 max-w-md" : "inset-x-0 bottom-24 justify-center px-4"}`}>
+        <div className={`pointer-events-none absolute flex ${hud.replay === "on" ? "left-2 right-2 top-32 max-w-md md:left-5 md:right-auto" : "inset-x-0 bottom-24 justify-center px-4"}`}>
           <div key={commentary.text} className="animate-wipe flex max-w-2xl items-stretch shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
             <div className="font-display flex items-center bg-signal px-3 text-xs font-bold uppercase tracking-[0.2em] text-ink">Komentator</div>
             <div className="border-l-4 bg-ink/95 px-4 py-2.5 text-[15px] leading-snug" style={{ borderLeftColor: info[commentary.team].shirt }}>
@@ -261,10 +264,13 @@ export default function Hud(props: Props) {
 
       {/* Bilah kontrol */}
       {hud.phase !== "fulltime" && (
-        <div className="absolute inset-x-0 bottom-5 flex justify-center">
-          <div className="flex items-stretch divide-x divide-line border border-line bg-ink/95">
+        <div className="absolute inset-x-0 bottom-3 flex overflow-x-auto px-2 md:bottom-5">
+          <div className="mx-auto flex shrink-0 items-stretch whitespace-nowrap divide-x divide-line border border-line bg-ink/95">
             <button onClick={() => setControls({ ...controls, paused: !controls.paused })} className={`${btn} w-24 ${controls.paused ? on : off}`}>
               {controls.paused ? "Main" : "Jeda"}
+            </button>
+            <button onClick={() => props.setShowCoach(!props.showCoach)} className={`${btn} md:hidden ${props.showCoach ? on : off}`}>
+              Asisten
             </button>
             <div className="flex">
               {[1, 2, 4].map((sp) => (
@@ -306,15 +312,15 @@ export default function Hud(props: Props) {
 
       {/* Layar akhir pertandingan */}
       {hud.phase === "fulltime" && (
-        <div className="scanlines absolute inset-0 flex items-center justify-center bg-ink/80">
-          <div className="animate-slide-in w-[min(760px,92vw)] border border-line bg-panel">
+        <div className="scanlines absolute inset-0 flex overflow-y-auto bg-ink/80 py-4">
+          <div className="animate-slide-in m-auto w-[min(760px,92vw)] border border-line bg-panel">
             <div className="font-display bg-signal px-6 py-2 text-sm font-bold uppercase tracking-[0.3em] text-ink">Pertandingan selesai</div>
             <div className="flex items-center justify-between px-6 py-5">
               {(["home", "away"] as TeamId[]).map((team, i) => (
                 <div key={team} className={`flex items-center gap-3 ${i ? "flex-row-reverse text-right" : ""}`}>
                   <div className="h-14 w-2" style={{ background: info[team].shirt }} />
                   <Crest teamId={info[team].team.id} size={56} />
-                  <div className="font-display text-3xl font-bold uppercase leading-none">{info[team].name}</div>
+                  <div className="font-display text-lg font-bold uppercase leading-none sm:text-3xl">{info[team].name}</div>
                 </div>
               ))}
             </div>

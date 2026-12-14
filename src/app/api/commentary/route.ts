@@ -1,6 +1,6 @@
 import { fulltimeAnalysis, goalCommentary, type TeamSummary } from "@/coach/commentator";
 import { opponentStyle } from "@/coach/tactics";
-import { LLMError } from "@/lib/ai";
+import { guard } from "@/lib/ai/guard";
 
 const num = (v: unknown, max = 9999) => Math.max(0, Math.min(max, Math.round(Number(v) || 0)));
 const str = (v: unknown, max = 80) => (typeof v === "string" ? v.slice(0, max) : "");
@@ -20,12 +20,9 @@ function team(raw: unknown): TeamSummary {
 }
 
 export async function POST(request: Request) {
-  let body: Record<string, unknown>;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Body bukan JSON yang valid." }, { status: 400 });
-  }
+  const g = await guard(request);
+  if ("refused" in g) return g.refused;
+  const { body, provider } = g;
 
   try {
     if (body.kind === "goal") {
@@ -37,7 +34,7 @@ export async function POST(request: Request) {
         ownGoal: body.ownGoal === true,
         minute: num(body.minute, 40),
         score: str(body.score, 100),
-      });
+      }, provider);
       return Response.json({ text });
     }
     if (body.kind === "fulltime") {
@@ -55,13 +52,12 @@ export async function POST(request: Request) {
         opponentStyle: `${style.name} (${style.desc.toLowerCase()})`,
         counter: style.counter,
         instructions,
-      });
+      }, provider);
       return Response.json(result);
     }
     return Response.json({ error: "kind harus 'goal' atau 'fulltime'." }, { status: 400 });
   } catch (err) {
     console.error(err);
-    const msg = err instanceof LLMError ? err.message : "Komentator sedang error.";
-    return Response.json({ error: msg }, { status: 502 });
+    return Response.json({ error: "Komentator sedang error." }, { status: 502 });
   }
 }

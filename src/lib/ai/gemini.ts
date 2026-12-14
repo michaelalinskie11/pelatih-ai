@@ -1,3 +1,4 @@
+import { THINKING_ROOM } from "./index";
 import { ChatMessage, ChatOptions, LLMError, LLMProvider } from "./types";
 
 // Google Gemini API (punya free tier). Formatnya berbeda dari OpenAI,
@@ -37,10 +38,11 @@ export class GeminiProvider implements LLMProvider {
           contents,
           generationConfig: {
             temperature: options.temperature ?? 0.8,
-            ...(options.maxTokens ? { maxOutputTokens: options.maxTokens } : {}),
+            ...(options.maxTokens ? { maxOutputTokens: options.maxTokens + THINKING_ROOM } : {}),
             ...(options.json ? { responseMimeType: "application/json" } : {}),
           },
         }),
+        signal: AbortSignal.timeout(20_000),
       },
     );
 

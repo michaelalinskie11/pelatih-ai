@@ -24,7 +24,7 @@ const TABS: [Tab, string][] = [
   ["jadwal", "Jadwal"],
   ["skuad", "Skuad"],
 ];
-const CTA = "font-display cut-both bg-signal px-10 py-3 text-xl font-bold uppercase tracking-wide text-ink hover:brightness-110 disabled:opacity-30";
+const CTA = "font-display cut-both shrink-0 bg-signal px-6 py-3 text-lg md:px-10 md:text-xl font-bold uppercase tracking-wide text-ink hover:brightness-110 disabled:opacity-30";
 
 async function fetchNews(body: unknown): Promise<News> {
   const r = await fetch("/api/news", {
@@ -62,12 +62,12 @@ export default function LeagueHub({ league, onChange, onHome, onPlay, onNewSeaso
   return (
     <div className="scanlines fixed inset-0 flex flex-col overflow-hidden bg-ink">
       <TopBar onHome={onHome}>
-        <nav className="ml-6 flex items-stretch">
+        <nav className="flex min-w-0 items-stretch overflow-x-auto md:ml-6">
           {TABS.map(([id, label]) => (
             <button
               key={id}
               onClick={() => setTab(id)}
-              className={`font-display border-b-4 px-5 text-lg font-semibold uppercase tracking-wide ${
+              className={`font-display border-b-4 px-3 text-base md:px-5 md:text-lg font-semibold uppercase tracking-wide ${
                 tab === id ? "border-signal text-paper" : "border-transparent text-muted hover:text-paper"
               }`}
             >
@@ -77,10 +77,10 @@ export default function LeagueHub({ league, onChange, onHome, onPlay, onNewSeaso
         </nav>
       </TopBar>
 
-      <main className="min-h-0 flex-1 overflow-y-auto px-8 py-6">
+      <main className="min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-8">
         {tab === "klasemen" && (
           <div className="grid gap-8 xl:grid-cols-[1.25fr_1fr]">
-            <div className="space-y-8">
+            <div className="min-w-0 space-y-8">
               {finished ? <SeasonEnd league={league} /> : <NextMatch league={league} />}
               <Table league={league} />
             </div>
@@ -130,7 +130,7 @@ export default function LeagueHub({ league, onChange, onHome, onPlay, onNewSeaso
         )}
       </main>
 
-      <footer className="flex items-center justify-end gap-5 border-t border-line px-8 py-4">
+      <footer className="flex items-center justify-end gap-5 border-t border-line px-4 py-3 md:px-8 md:py-4">
         {finished ? (
           <button onClick={onNewSeason} className={CTA}>
             Musim baru

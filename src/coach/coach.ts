@@ -1,6 +1,7 @@
 import "server-only";
-import { getProvider } from "@/lib/ai";
+import type { LLMProvider } from "@/lib/ai";
 import type { Tactics } from "@/sim/types";
+import { codeReply } from "./codeReply";
 import { decideTactics } from "./hints";
 import { LEVEL_NAMES, LEVELS, levelOf, type Level, TACTIC_INFO, TACTIC_KEYS, type TacticKey } from "./tactics";
 
@@ -8,6 +9,8 @@ export const MAX_INSTRUCTION = 200;
 
 export interface CoachContext {
   current: Tactics;
+  team: string;
+  rival: string;
   opponent: { name: string; desc: string };
   minute: number;
   score: { us: number; them: number };
@@ -45,10 +48,10 @@ function buildPrompt(ctx: CoachContext): string {
   const situation =
     ctx.score.us > ctx.score.them ? "kita unggul" : ctx.score.us < ctx.score.them ? "kita tertinggal" : "skor imbang";
 
-  return `Kamu adalah asisten pelatih tim futsal Garuda FC. Tugasmu menerjemahkan instruksi pelatih menjadi pengaturan taktik.
+  return `Kamu adalah asisten pelatih tim futsal ${ctx.team}. Tugasmu menerjemahkan instruksi pelatih menjadi pengaturan taktik.
 
-SITUASI: menit ${ctx.minute} dari 40, skor Garuda ${ctx.score.us} - ${ctx.score.them} lawan (${situation}).
-LAWAN: Rajawali FC dengan gaya "${ctx.opponent.name}" (${ctx.opponent.desc}).
+SITUASI: menit ${ctx.minute} dari 40, skor ${ctx.team} ${ctx.score.us} - ${ctx.score.them} ${ctx.rival} (${situation}).
+LAWAN: ${ctx.rival} dengan gaya "${ctx.opponent.name}" (${ctx.opponent.desc}).
 
 PENGATURAN TAKTIK (masing-masing pilih salah satu level: ${LEVEL_NAMES.map((l) => `"${l}"`).join(", ")}, atau "tetap" jika instruksi tidak menyinggungnya):
 ${current}
@@ -110,8 +113,14 @@ export function applyInstruction(
   return { tactics, changes };
 }
 
-export async function askCoach(instruction: string, ctx: CoachContext): Promise<CoachResult> {
-  const provider = getProvider();
+/** Tanpa AI: arah perubahan dipahami kode, besarnya satu level. */
+function withoutAi(instruction: string, ctx: CoachContext): CoachResult {
+  const { tactics, changes } = applyInstruction(ctx.current, {}, instruction);
+  return { tactics, changes, reply: codeReply(instruction, changes), provider: "kode" };
+}
+
+export async function askCoach(instruction: string, ctx: CoachContext, provider: LLMProvider | null): Promise<CoachResult> {
+  if (!provider) return withoutAi(instruction, ctx);
   const messages = [
     { role: "system" as const, content: buildPrompt(ctx) },
     { role: "user" as const, content: `<instruksi_pelatih>${instruction.slice(0, MAX_INSTRUCTION)}</instruksi_pelatih>` },
@@ -122,13 +131,11 @@ export async function askCoach(instruction: string, ctx: CoachContext): Promise<
     try {
       parsed = extractJson(await provider.chat(messages, { json: true, temperature: attempt ? 0.2 : 0.4, maxTokens: 300 }));
     } catch (err) {
-      if (attempt) throw err;
+      console.error("Asisten AI gagal:", err instanceof Error ? err.message.slice(0, 300) : err);
     }
   }
 
-  if (!parsed) {
-    return { tactics: ctx.current, changes: [], reply: "Maaf Coach, instruksinya kurang jelas. Bisa diulang?", provider: provider.label };
-  }
+  if (!parsed) return withoutAi(instruction, ctx);
   const { tactics, changes } = applyInstruction(ctx.current, parsed, instruction);
   const reply =
     typeof parsed.reply === "string" && parsed.reply.trim()

@@ -1,3 +1,4 @@
+import { THINKING_ROOM } from "./index";
 import { ChatMessage, ChatOptions, LLMError, LLMProvider } from "./types";
 
 // Banyak layanan memakai format API yang sama dengan OpenAI,
@@ -25,9 +26,11 @@ export class OpenAICompatibleProvider implements LLMProvider {
         model: this.model,
         messages,
         temperature: options.temperature ?? 0.8,
-        ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}),
+        ...(options.maxTokens ? { max_tokens: options.maxTokens + THINKING_ROOM } : {}),
+        ...(this.model.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
         ...(options.json ? { response_format: { type: "json_object" } } : {}),
       }),
+      signal: AbortSignal.timeout(20_000),
     });
 
     if (!res.ok) {

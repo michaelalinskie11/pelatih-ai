@@ -3,7 +3,7 @@
 import { OrbitControls } from "@react-three/drei";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { memo, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { type Mesh, Vector3 } from "three";
+import { type Mesh, PerspectiveCamera, Vector3 } from "three";
 import { makeBallTexture } from "./ballTexture";
 import type { Cheer } from "./Crowd";
 import type { StadiumPreset } from "@/game/setup";
@@ -143,7 +143,13 @@ function CameraController({
 }) {
   const cam = useRef({ look: new Vector3(), pos: new Vector3(0, 18, 30) });
   const replayCam = useRef({ shot: "" as string, look: new Vector3(), saved: new Vector3() });
-  useFrame(({ camera }, dt) => {
+  useFrame(({ camera, size }, dt) => {
+    // Layar tegak (HP): sudut pandang dilebarkan agar pemain di kiri-kanan bola tetap terlihat.
+    const fov = size.width < size.height ? 62 : 42;
+    if (camera instanceof PerspectiveCamera && camera.fov !== fov) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
     const mode = controlsRef.current.camera;
     const view = viewRef.current;
     const r = replayCam.current;

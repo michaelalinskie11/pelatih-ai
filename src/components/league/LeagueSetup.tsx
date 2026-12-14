@@ -19,7 +19,7 @@ export default function LeagueSetup({ onHome, onStart }: { onHome: () => void; o
   return (
     <div className="scanlines fixed inset-0 flex flex-col overflow-hidden bg-ink">
       <TopBar onHome={onHome} />
-      <main className="animate-slide-in grid min-h-0 flex-1 gap-10 overflow-y-auto px-8 py-6 xl:grid-cols-2">
+      <main className="animate-slide-in grid min-h-0 flex-1 gap-10 overflow-y-auto px-4 py-6 md:px-8 xl:grid-cols-2">
         <section>
           <SectionTitle kicker="Musim baru" title="Pilih tim asuhanmu" />
           <div className="grid gap-2">
@@ -56,13 +56,13 @@ export default function LeagueSetup({ onHome, onStart }: { onHome: () => void; o
           </div>
         </section>
       </main>
-      <footer className="flex items-center justify-between border-t border-line px-8 py-4">
+      <footer className="flex items-center justify-between border-t border-line px-4 py-3 md:px-8 md:py-4">
         <button onClick={onHome} className="font-display text-lg font-semibold uppercase tracking-wide text-muted hover:text-paper">
           Kembali
         </button>
         <button
           onClick={() => onStart(createLeague(teamId, { minutes, double, seed: Math.floor(Math.random() * 1e9) }))}
-          className="font-display cut-both bg-signal px-10 py-3 text-xl font-bold uppercase tracking-wide text-ink hover:brightness-110"
+          className="font-display cut-both bg-signal px-6 py-3 text-lg md:px-10 md:text-xl font-bold uppercase tracking-wide text-ink hover:brightness-110"
         >
           Latih {teamById(teamId).name}
         </button>

@@ -1,5 +1,5 @@
 import "server-only";
-import { getProvider } from "@/lib/ai";
+import type { LLMProvider } from "@/lib/ai";
 import { factCheck, fallbackAnalysis, type FulltimeInfo, matchFacts } from "./factcheck";
 
 export type { FulltimeInfo, TeamSummary } from "./factcheck";
@@ -63,8 +63,8 @@ export function goalLineOk(g: GoalInfo, text: string): boolean {
   return scores.every((sc) => sc.replace(/\s/g, "").replace(/[–:]/, "-") === want);
 }
 
-export async function goalCommentary(g: GoalInfo): Promise<string> {
-  const provider = getProvider();
+export async function goalCommentary(g: GoalInfo, provider: LLMProvider | null): Promise<string> {
+  if (!provider) return fallbackGoalLine(g);
   const fact = g.ownGoal
     ? `Gol bunuh diri pemain ${g.concedingTeam} pada menit ${g.minute}, menguntungkan ${g.scorerTeam}. Skor sekarang ${g.score}.`
     : `${g.scorerName ? `${g.scorerName} (nomor ${g.scorerNumber})` : `Pemain nomor ${g.scorerNumber}`} dari ${g.scorerTeam} mencetak gol ke gawang ${g.concedingTeam} pada menit ${g.minute}. Skor sekarang ${g.score}.`;
@@ -91,8 +91,7 @@ export async function goalCommentary(g: GoalInfo): Promise<string> {
   return fallbackGoalLine(g);
 }
 
-export async function fulltimeAnalysis(f: FulltimeInfo): Promise<{ text: string; factChecked: boolean; source: "ai" | "kode" }> {
-  const provider = getProvider();
+export async function fulltimeAnalysis(f: FulltimeInfo, provider: LLMProvider | null): Promise<{ text: string; factChecked: boolean; source: "ai" | "kode" }> {
   const facts = matchFacts(f);
   const messages = [
     {
@@ -109,8 +108,14 @@ Aturan ketat: hasil laga (menang/kalah/seri) dan skor harus PERSIS seperti di FA
     },
   ];
 
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await provider.chat(messages, { temperature: attempt ? 0.2 : 0.5, maxTokens: 320 });
+  for (let attempt = 0; provider && attempt < 2; attempt++) {
+    let raw: string;
+    try {
+      raw = await provider.chat(messages, { temperature: attempt ? 0.2 : 0.5, maxTokens: 320 });
+    } catch (err) {
+      console.error("Analisis AI gagal:", err instanceof Error ? err.message.slice(0, 300) : err);
+      break;
+    }
     const text = clean(raw, 1400);
     const problem = text ? factCheck(text, facts, f.us, f.them) : "kosong";
     if (!problem) return { text, factChecked: true, source: "ai" };

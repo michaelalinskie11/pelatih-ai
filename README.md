@@ -66,7 +66,7 @@ ollama pull qwen3.5:4b
 npm run dev
 ```
 
-Buka http://localhost:3000. Tanpa Ollama, permainan tetap berjalan; hanya asisten taktik dan analisis AI yang tidak tersedia. Penyedia lain (Gemini, Groq, OpenRouter) bisa dipilih di `.env.local`, tetapi belum diuji. Komentator bersuara butuh Microsoft Edge atau Google Chrome.
+Buka http://localhost:3000. Tanpa Ollama, permainan tetap berjalan: asisten memahami perintah umum seperti "tekan" atau "serang lewat sayap" lewat kode. Penyedia online (Gemini, Groq, OpenRouter) bisa dipilih di `.env.local`, tetapi belum diuji. Komentator bersuara butuh Microsoft Edge atau Google Chrome.
 
 ### Melatih otak sendiri
 

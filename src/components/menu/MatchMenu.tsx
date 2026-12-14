@@ -28,13 +28,13 @@ export default function MatchMenu({ initial, onKickoff, onHome }: Props) {
     <div className="scanlines fixed inset-0 flex flex-col overflow-hidden bg-ink">
       {/* Bilah atas: logo + langkah */}
       <TopBar onHome={onHome}>
-        <nav className="ml-6 flex items-stretch">
+        <nav className="flex min-w-0 items-stretch overflow-x-auto md:ml-6">
           {STEPS.map((label, i) => (
             <button
               key={label}
               onClick={() => i < step && setStep(i)}
               disabled={i > step}
-              className={`font-display flex items-center gap-2 border-b-4 px-5 text-lg font-semibold uppercase tracking-wide transition ${
+              className={`font-display flex items-center gap-2 border-b-4 px-2.5 text-base md:px-5 md:text-lg font-semibold uppercase tracking-wide transition ${
                 i === step ? "border-signal text-paper" : i < step ? "border-transparent text-muted hover:text-paper" : "border-transparent text-line"
               }`}
             >
@@ -45,14 +45,14 @@ export default function MatchMenu({ initial, onKickoff, onHome }: Props) {
         </nav>
       </TopBar>
 
-      <main key={step} className="animate-slide-in min-h-0 flex-1 overflow-y-auto px-8 py-6">
+      <main key={step} className="animate-slide-in min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-8">
         {step === 0 && <TeamStep setup={setup} setSetup={setSetup} />}
         {step === 1 && <SquadStep setup={setup} setSetup={setSetup} />}
         {step === 2 && <KitStep setup={setup} setSetup={setSetup} />}
         {step === 3 && <MatchStep setup={setup} setSetup={setSetup} />}
       </main>
 
-      <footer className="flex items-center justify-between border-t border-line px-8 py-4">
+      <footer className="flex items-center justify-between border-t border-line px-4 py-3 md:px-8 md:py-4">
         <button
           onClick={() => (step === 0 ? onHome() : setStep(step - 1))}
           className="font-display text-lg font-semibold uppercase tracking-wide text-muted hover:text-paper"
@@ -197,10 +197,11 @@ export function SquadStep({ setup, setSetup }: StepProps) {
 
   return (
     <div className="grid gap-10 xl:grid-cols-[1fr_380px]">
-      <section>
+      <section className="min-w-0">
         <SectionTitle kicker={team.name} title="Pilih 5 pemain inti" />
         <p className="-mt-2 mb-4 text-sm text-muted">Klik pemain untuk memasukkan atau mengeluarkannya. Sisanya duduk di bangku cadangan dan bisa masuk di tengah laga.</p>
-        <table className="w-full border-collapse">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] border-collapse">
           <thead>
             <tr className="font-display text-xs uppercase tracking-wider text-muted">
               <th className="w-12 py-2 text-left">No</th>
@@ -246,9 +247,10 @@ export function SquadStep({ setup, setSetup }: StepProps) {
             })}
           </tbody>
         </table>
+        </div>
       </section>
 
-      <section>
+      <section className="min-w-0">
         <SectionTitle kicker="Formasi 1-2-1-1" title="Susunan" />
         <div className="relative aspect-[5/3] w-full overflow-hidden border border-line bg-[#1c5a32]">
           <div className="absolute inset-y-0 left-1/2 w-px bg-white/40" />

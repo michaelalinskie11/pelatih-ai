@@ -1,6 +1,7 @@
 import { askCoach, MAX_INSTRUCTION } from "@/coach/coach";
 import { BALANCED, opponentStyle, TACTIC_KEYS } from "@/coach/tactics";
-import { LLMError } from "@/lib/ai";
+import { guard } from "@/lib/ai/guard";
+import { TEAMS } from "@/game/teams";
 import type { Tactics } from "@/sim/types";
 
 const clamp01 = (n: unknown, fallback: number) => {
@@ -9,12 +10,9 @@ const clamp01 = (n: unknown, fallback: number) => {
 };
 
 export async function POST(request: Request) {
-  let body: Record<string, unknown>;
-  try {
-    body = await request.json();
-  } catch {
-    return Response.json({ error: "Body bukan JSON yang valid." }, { status: 400 });
-  }
+  const g = await guard(request);
+  if ("refused" in g) return g.refused;
+  const { body, provider } = g;
 
   const instruction = typeof body.instruction === "string" ? body.instruction.trim() : "";
   if (!instruction) return Response.json({ error: "Instruksi kosong." }, { status: 400 });
@@ -27,18 +25,21 @@ export async function POST(request: Request) {
   const current = Object.fromEntries(TACTIC_KEYS.map((k) => [k, clamp01(raw[k], BALANCED[k])])) as unknown as Tactics;
   const opponent = opponentStyle(body.opponentId);
   const score = (body.score ?? {}) as Record<string, unknown>;
+  // Nama hanya boleh dari daftar tim: teks bebas dari browser tidak ikut masuk ke prompt.
+  const teamName = (id: unknown, fallback: string) => TEAMS.find((t) => t.id === id)?.name ?? fallback;
 
   try {
     const result = await askCoach(instruction, {
       current,
+      team: teamName(body.teamId, "tim kita"),
+      rival: teamName(body.rivalId, "tim lawan"),
       opponent: { name: opponent.name, desc: opponent.desc },
       minute: Math.max(0, Math.min(40, Math.round(Number(body.minute) || 0))),
       score: { us: Math.max(0, Number(score.us) || 0), them: Math.max(0, Number(score.them) || 0) },
-    });
+    }, provider);
     return Response.json(result);
   } catch (err) {
     console.error(err);
-    const msg = err instanceof LLMError ? err.message : "Asisten pelatih sedang error. Coba lagi sebentar.";
-    return Response.json({ error: msg }, { status: 502 });
+    return Response.json({ error: "Asisten pelatih sedang error. Coba lagi sebentar." }, { status: 502 });
   }
 }

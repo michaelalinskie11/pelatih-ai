@@ -77,7 +77,7 @@ export default function Academy({ onHome, onKickoff }: Props) {
     return (
       <section>
         <h2 className="font-display mb-3 text-2xl font-bold uppercase">{id === "home" ? "Tuan rumah" : "Tamu"}</h2>
-        <div className="mb-3 flex gap-2">
+        <div className="mb-3 flex flex-wrap gap-2">
           {TEAMS.map((t) => (
             <button
               key={t.id}
@@ -110,7 +110,7 @@ export default function Academy({ onHome, onKickoff }: Props) {
   return (
     <div className="scanlines fixed inset-0 flex flex-col overflow-hidden bg-ink">
       <TopBar onHome={onHome} />
-      <main className="animate-slide-in min-h-0 flex-1 overflow-y-auto px-8 py-6">
+      <main className="animate-slide-in min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-8">
         <div className="grid gap-x-12 gap-y-8 xl:grid-cols-[1fr_1.15fr]">
           <section>
             <h1 className="font-display text-5xl font-extrabold uppercase leading-none">Akademi AI</h1>
@@ -126,24 +126,24 @@ export default function Academy({ onHome, onKickoff }: Props) {
           </div>
         </div>
       </main>
-      <footer className="flex items-center justify-between gap-5 border-t border-line px-8 py-4">
-        <button onClick={onHome} className="font-display text-lg font-semibold uppercase tracking-wide text-muted hover:text-paper">
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 md:gap-5 md:px-8 md:py-4">
+        <button onClick={onHome} className="font-display hidden text-lg font-semibold uppercase tracking-wide text-muted hover:text-paper sm:block">
           Kembali
         </button>
-        <div className="flex items-center gap-5">
+        <div className="flex flex-1 flex-wrap items-center justify-between gap-3 sm:flex-none md:gap-5">
           {error && <span className="text-sm text-live">{error}</span>}
           <div className="flex">
             {DURATIONS.map((m) => (
               <button
                 key={m}
                 onClick={() => setMinutes(m)}
-                className={`font-display -ml-px border px-4 py-2 text-lg font-bold uppercase first:ml-0 ${m === minutes ? "border-signal text-signal" : "border-line text-muted hover:text-paper"}`}
+                className={`font-display -ml-px border px-2.5 py-2 text-base font-bold md:px-4 md:text-lg uppercase first:ml-0 ${m === minutes ? "border-signal text-signal" : "border-line text-muted hover:text-paper"}`}
               >
                 {m} menit
               </button>
             ))}
           </div>
-          <button onClick={start} disabled={!data || loading} className="font-display cut-both bg-signal px-10 py-3 text-xl font-bold uppercase tracking-wide text-ink hover:brightness-110 disabled:opacity-30">
+          <button onClick={start} disabled={!data || loading} className="font-display cut-both bg-signal px-6 py-3 text-lg md:px-10 md:text-xl font-bold uppercase tracking-wide text-ink hover:brightness-110 disabled:opacity-30">
             {loading ? "Memuat otak..." : "Kickoff"}
           </button>
         </div>
