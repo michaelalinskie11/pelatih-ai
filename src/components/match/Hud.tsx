@@ -1,10 +1,12 @@
 "use client";
 
 import Crest from "@/components/Crest";
+import { describeStandout } from "@/game/bestPlayer";
 import type { MatchInfo } from "@/game/matchInfo";
 import { playerFromSimId } from "@/game/matchInfo";
 import type { MatchEvent, TeamId } from "@/sim/types";
 import type { CameraMode, Controls, HudData } from "./MatchScene";
+import ShareButton from "./ShareButton";
 
 // HUD bergaya grafis siaran TV: huruf tegak ramping, potongan miring, warna tim, tanpa emoji.
 
@@ -211,6 +213,7 @@ export default function Hud(props: Props) {
   const { info, hud, duration, controls, setControls, commentary, analysis } = props;
   if (!hud) return null;
   const lastGoal = [...hud.goals].reverse()[0];
+  const star = hud.best ? playerFromSimId(info, hud.best.player) : undefined;
   const feed = hud.feed
     .map((e) => ({ e, view: eventText(info, e) }))
     .filter((x): x is { e: MatchEvent; view: { label: string; text: string } } => x.view !== null)
@@ -327,6 +330,17 @@ export default function Hud(props: Props) {
             <div className="font-display -mt-2 text-center text-6xl font-extrabold tabular-nums">
               {hud.score.home} - {hud.score.away}
             </div>
+            {star && hud.best && (
+              <div className="mx-6 mt-5 flex items-center gap-4">
+                <div className="font-display flex h-12 w-12 shrink-0 items-center justify-center bg-signal text-2xl font-extrabold text-ink">{star.number}</div>
+                <div className="min-w-0">
+                  <div className="text-sm text-muted">Pemain terbaik</div>
+                  <div className="truncate font-semibold">
+                    {star.name} <span className="font-normal text-muted">({describeStandout(hud.best)})</span>
+                  </div>
+                </div>
+              </div>
+            )}
             <div className="mx-6 mt-5 border-l-4 border-signal bg-ink px-5 py-4">
               <div className="mb-1 flex items-center justify-between">
                 <span className="font-display text-sm font-bold uppercase tracking-[0.2em] text-signal">Analisis asisten pelatih</span>
@@ -338,7 +352,8 @@ export default function Hud(props: Props) {
               </div>
               <p className="whitespace-pre-line text-[15px] leading-relaxed">{analysis ? analysis.text : "Menganalisis pertandingan..."}</p>
             </div>
-            <div className="flex justify-end gap-3 px-6 py-5">
+            <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 px-6 py-5">
+              <ShareButton text={`${info.home.name} ${hud.score.home}-${hud.score.away} ${info.away.name}${star ? `. Pemain terbaik: ${star.name}` : ""}. Coba latih timmu sendiri di Pelatih AI:`} />
               {props.onRematch ? (
                 <>
                   <button onClick={props.onExit} className="font-display px-5 py-2.5 text-lg font-semibold uppercase text-muted hover:text-paper">

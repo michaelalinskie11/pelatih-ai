@@ -4,9 +4,11 @@
 import {
   BALL_FRICTION,
   BALL_RADIUS,
+  BEHIND_TIME,
   BLOCK_RADIUS,
   CONTROL_RADIUS,
   DT,
+  FATIGUE_DURATION,
   GOAL_HALF,
   GOAL_PAUSE,
   HALF_LENGTH,
@@ -26,6 +28,7 @@ import {
   STEAL_RATE,
   TIRED_SPEED_FACTOR,
   WALL_BOUNCE,
+  WRONGFOOT_TIME,
 } from "./constants";
 import { keeperCatchBonus, keeperReachBonus, paceFactor, staminaDrainFactor } from "./attributes";
 import { attackDir, dribbleIntent, offBallIntent, onBallDecision, toWorld, type KickIntent } from "./brain";
@@ -174,8 +177,9 @@ function movePlayer(p: Player, target: Vec, requestedSpeed: number, s: MatchStat
 
   // Stamina: sprint menguras, jogging memulihkan. Kiper tidak terpengaruh.
   if (p.role !== "GK") {
-    if (speedNow > SPRINT_THRESHOLD) p.stamina -= (speedNow - SPRINT_THRESHOLD) * STAMINA_DRAIN * staminaDrainFactor(p.attrs) * DT;
-    else if (speedNow < SPRINT_THRESHOLD * 0.7) p.stamina += STAMINA_RECOVERY * DT;
+    const pace = DT * (FATIGUE_DURATION / s.duration);
+    if (speedNow > SPRINT_THRESHOLD) p.stamina -= (speedNow - SPRINT_THRESHOLD) * STAMINA_DRAIN * staminaDrainFactor(p.attrs) * pace;
+    else if (speedNow < SPRINT_THRESHOLD * 0.7) p.stamina += STAMINA_RECOVERY * pace;
     p.stamina = clamp(p.stamina, 0, 1);
   }
 }
@@ -210,6 +214,20 @@ export function chooseFoot(p: Player, dir: Vec): Foot {
   return diff > 0 ? "kanan" : "kiri";
 }
 
+/** Umpan yang cocok melawan gaya lawan membuat sebagian lawan terlewati sesaat. */
+function wrongFoot(s: MatchState, p: Player) {
+  const above = (x: number) => Math.max(0, x - 0.5) * 2;
+  const mine = s.tactics[p.team].directness;
+  const rival = s.tactics[p.team === "home" ? "away" : "home"];
+  const pressers = above(1 - mine) * above(rival.pressing) * WRONGFOOT_TIME;
+  const backs = above(mine) * above(rival.defensiveLine) * BEHIND_TIME;
+  for (const o of s.players) {
+    if (o.team === p.team || o.role === "GK") continue;
+    if (dist(o.pos, p.pos) < 4) o.cooldown = Math.max(o.cooldown, pressers);
+    if (o.role === "DEF") o.cooldown = Math.max(o.cooldown, backs);
+  }
+}
+
 function kick(s: MatchState, p: Player, intent: KickIntent) {
   p.lastKick = { t: s.t, foot: chooseFoot(p, intent.dir), power: intent.kind === "shot" ? 1 : Math.min(1, intent.speed / 17) };
   // Pemain berputar menghadap arah tendangan.
@@ -226,6 +244,7 @@ function kick(s: MatchState, p: Player, intent: KickIntent) {
     log(s, "shot", p.team, p.id);
   } else {
     s.stats[p.team].passes++;
+    wrongFoot(s, p);
     log(s, "pass", p.team, p.id, intent.receiver);
   }
 }

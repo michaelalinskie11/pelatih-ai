@@ -66,8 +66,31 @@ export const STEAL_RATE = 2.4;
 /** Di atas kecepatan ini pemain dianggap sprint dan staminanya terkuras. */
 export const SPRINT_THRESHOLD = 4.6;
 /** Stamina yang terkuras per detik per (m/s di atas ambang sprint). */
-export const STAMINA_DRAIN = 0.022;
+export const STAMINA_DRAIN = 0.124;
 /** Stamina yang pulih per detik saat bergerak pelan. */
 export const STAMINA_RECOVERY = 0.012;
 /** Kecepatan maksimum saat stamina habis (persentase dari normal). */
-export const TIRED_SPEED_FACTOR = 0.68;
+export const TIRED_SPEED_FACTOR = 0.542;
+/** Laju lelah & pulih disetel untuk laga sepanjang ini; laga lebih lama melelahkan dengan laju lebih pelan. */
+export const FATIGUE_DURATION = 120;
+
+/**
+ * Penyeimbang taktik. Angkanya hasil pencarian otomatis (rl/balance_search.py): 17 gaya saling diadu untuk
+ * ratusan kombinasi aturan, lalu dipilih kombinasi yang membuat setiap taktik punya penangkal.
+ */
+/** Seberapa jauh garis pertahanan 0..1 menggeser bek & gelandang (bagian dari panjang lapangan). */
+export const LINE_SHIFT = 0.106;
+/** Umpan terobosan tim yang bermain langsung: meter di depan gelandang/penyerang. */
+export const THROUGH_BALL = 0.0;
+/** Beda kecepatan mengejar bola antara pressing 0 dan 1. */
+export const PRESS_SLOPE = 0.155;
+/** Tim yang sabar melepas bola lebih awal saat ditekan: tambahan jarak lawan (meter). */
+export const ESCAPE_DISTANCE = 0.0;
+/** Beda keberanian menembak dari jauh antara gaya sabar (0) dan langsung (1). */
+export const SHOT_SLOPE = -0.042;
+/**
+ * Batu-gunting-kertas: lama (detik) lawan "terlewati", yaitu tidak bisa mengejar atau merebut bola.
+ * Umpan tim sabar melewati penekan ber-pressing tinggi; umpan tim langsung membuat bek bergaris tinggi terlambat berbalik.
+ */
+export const WRONGFOOT_TIME = 0.625;
+export const BEHIND_TIME = 0.0;

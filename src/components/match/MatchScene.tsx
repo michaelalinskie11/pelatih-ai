@@ -6,6 +6,7 @@ import { memo, type RefObject, Suspense, useEffect, useMemo, useRef, useState } 
 import { type Mesh, PerspectiveCamera, Vector3 } from "three";
 import { makeBallTexture } from "./ballTexture";
 import type { Cheer } from "./Crowd";
+import { bestPlayer, type Standout } from "@/game/bestPlayer";
 import type { StadiumPreset } from "@/game/setup";
 import { isTouchDevice } from "@/lib/device";
 import { BALL_RADIUS, HALF_LENGTH } from "@/sim/constants";
@@ -36,6 +37,8 @@ export interface HudData {
   feed: MatchEvent[];
   /** Semua gol (untuk memicu komentator). */
   goals: MatchEvent[];
+  /** Pemain terbaik, baru ada setelah peluit akhir. */
+  best: Standout | null;
   /** Pemain di lapangan saat ini (untuk panel pergantian pemain). */
   onField: { id: string; team: TeamId; name: string; number: number; role: Role; stamina: number }[];
 }
@@ -53,6 +56,7 @@ function snapshot(view: SimView): HudData {
     tactics: { home: { ...s.tactics.home }, away: { ...s.tactics.away } },
     feed: s.events.filter((e) => e.type !== "pass").slice(-6),
     goals: s.events.filter((e) => e.type === "goal"),
+    best: s.phase === "fulltime" ? bestPlayer(s.events, s.stats.home.goals === s.stats.away.goals ? null : s.stats.home.goals > s.stats.away.goals ? "home" : "away") : null,
   };
 }
 

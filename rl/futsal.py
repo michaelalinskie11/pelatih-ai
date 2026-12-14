@@ -26,16 +26,16 @@ GK_REACH, GK_CATCH = 0.2, 0.45
 KICK_CD, STEAL_RATE = 0.35, 2.4
 # Penutup celah yang ditemukan otak RL pertama, lihat penjelasan di src/sim/constants.ts.
 SHOT_CD, BLOCK_R, GK_STEAL, GK_RUSH, MAX_SHOT = 0.9, 0.5, 5.0, 6.5, 15.0
-SPRINT_AT, DRAIN, RECOVER, TIRED = 4.6, 0.022, 0.012, 0.68
+SPRINT_AT, DRAIN, RECOVER, TIRED = 4.6, 0.124, 0.012, 0.542
 # Penyeimbang taktik: pengaruh garis pertahanan, dan umpan terobosan (meter) untuk tim yang bermain langsung.
-LINE_SHIFT, THROUGH = 0.28, 0.0
+LINE_SHIFT, THROUGH = 0.106, 0.0
 # Beda kecepatan mengejar antara pressing 0 dan 1; jarak lawan (meter) saat tim sabar sudah melepas bola lebih awal;
 # beda keberanian menembak antara gaya sabar dan langsung.
-PRESS_SLOPE, ESCAPE, SHOT_SLOPE = 0.25, 0.0, 0.35
+PRESS_SLOPE, ESCAPE, SHOT_SLOPE = 0.155, 0.0, -0.042
 # Batu-gunting-kertas, dalam detik saat lawan "terlewati" (tidak bisa mengejar atau merebut):
 # WRONGFOOT: umpan tim sabar melewati lawan ber-pressing tinggi di dekat pengumpan.
 # BEHIND: umpan tim langsung membuat bek bergaris tinggi terlambat berbalik.
-WRONGFOOT, BEHIND = 0.0, 0.0
+WRONGFOOT, BEHIND = 0.625, 0.0
 
 BASE = torch.tensor([[0.03, 0.0], [0.24, -0.45], [0.24, 0.45], [0.47, 0.0], [0.70, 0.0]])
 
