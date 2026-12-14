@@ -53,5 +53,24 @@ export function rotateBoneWorld(bone: Bone | undefined, worldAxis: Vector3, angl
   bone.quaternion.premultiply(invQ.copy(parentQ).invert().multiply(tmpQ).multiply(parentQ));
 }
 
+const from = new Vector3();
+const tip = new Vector3();
+const want = new Vector3();
+const swing = new Quaternion();
+const part = new Quaternion();
+
+/** Arahkan tulang supaya ujungnya (`child`) menunjuk ke titik dunia `target`; `k` 0..1 = seberapa penuh. */
+export function aimBone(bone: Bone | undefined, child: Bone | undefined, target: Vector3, k: number) {
+  if (!bone?.parent || !child || k <= 0.01) return;
+  bone.updateWorldMatrix(true, true);
+  from.setFromMatrixPosition(bone.matrixWorld);
+  tip.setFromMatrixPosition(child.matrixWorld).sub(from).normalize();
+  want.copy(target).sub(from).normalize();
+  swing.setFromUnitVectors(tip, want);
+  part.identity().slerp(swing, k);
+  bone.parent.getWorldQuaternion(parentQ);
+  bone.quaternion.premultiply(invQ.copy(parentQ).invert().multiply(part).multiply(parentQ));
+}
+
 useGLTF.preload(PLAYER_URL);
 useGLTF.preload(MOTION_URL);

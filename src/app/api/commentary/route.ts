@@ -26,6 +26,8 @@ export async function POST(request: Request) {
 
   try {
     if (body.kind === "goal") {
+      // Model lokal kecil sering mengarang kiasan yang tidak masuk akal; kalimat gol buatan kode lebih enak dibaca.
+      const writer = provider?.label.startsWith("ollama/") ? null : provider;
       const text = await goalCommentary({
         scorerTeam: str(body.scorerTeam, 40),
         concedingTeam: str(body.concedingTeam, 40),
@@ -34,7 +36,7 @@ export async function POST(request: Request) {
         ownGoal: body.ownGoal === true,
         minute: num(body.minute, 40),
         score: str(body.score, 100),
-      }, provider);
+      }, writer);
       return Response.json({ text });
     }
     if (body.kind === "fulltime") {

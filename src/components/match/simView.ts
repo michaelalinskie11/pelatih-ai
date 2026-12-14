@@ -1,13 +1,19 @@
-import { DT, HALF_LENGTH, HALF_WIDTH } from "@/sim/constants";
+import { DT, GOAL_HALF, HALF_LENGTH, HALF_WIDTH } from "@/sim/constants";
 import { createMatch, type MatchOptions, step, substitute } from "@/sim/match";
 import type { Foot, MatchEvent, MatchState, PlayerInput, Tactics, TeamId, Vec } from "@/sim/types";
-import { AFTER_GOAL, ReplayRecorder, type ReplayShot } from "./replay";
+import { AFTER_GOAL, type KeeperSave, ReplayRecorder, type ReplayShot } from "./replay";
 
 /** "wipe" = transisi sesaat sebelum tayangan ulang dimulai. */
 export type ReplayState = "off" | "wipe" | "on";
 const WIPE_LEAD = 0.35;
 /** Setelah gol, pemain melambat dengan konstanta waktu ini (detik), tidak langsung membeku. */
 const COAST = 0.35;
+
+/** Kiper mulai bergerak sekian detik sebelum bola sampai di hadapannya. */
+const SAVE_LEAD = 0.34;
+/** Lama satu aksi penyelamatan sampai kiper berdiri lagi. */
+export const SAVE_TIME = 1.35;
+const NO_SAVE: KeeperSave = { since: Infinity, x: 0, y: 0, h: 0 };
 
 /**
  * Jembatan simulasi → tampilan.
@@ -76,11 +82,79 @@ export class SimView {
     return this.takeEvents();
   }
 
+  // ---------------- Aksi kiper (hanya tampilan; hasilnya tetap ditentukan simulasi) ----------------
+  private saves = new Map<string, { at: number; x: number; y: number; h: number }>();
+  private held = 0;
+  /** Kapan bola terakhir ditepis, untuk pantulan ke atas. */
+  private poppedAt = -99;
+  /** Tepisan terakhir (bola kena tangan tetapi lepas), untuk suara dan komentator. */
+  parry: { t: number; player: string; team: TeamId } | null = null;
+
+  private watchKeepers(touchBefore: string | null) {
+    const s = this.state;
+    const ball = s.ball;
+    for (const p of s.players) {
+      if (p.role !== "GK") continue;
+      const goalX = p.team === "home" ? -HALF_LENGTH : HALF_LENGTH;
+      const last = this.saves.get(p.id);
+      const busy = last && this.clock - last.at < SAVE_TIME;
+      // Bola kencang menuju gawangnya: perkirakan di mana bola melintas di depan kiper.
+      if (!busy && !ball.owner && ball.vel.x * goalX > 0 && Math.hypot(ball.vel.x, ball.vel.y) > 9) {
+        const eta = (p.pos.x - ball.pos.x) / ball.vel.x;
+        const y = ball.pos.y + ball.vel.y * eta;
+        if (eta > 0 && eta < SAVE_LEAD && Math.abs(ball.pos.y + (ball.vel.y * (goalX - ball.pos.x)) / ball.vel.x) < GOAL_HALF + 0.9) {
+          this.saves.set(p.id, { at: this.clock, x: p.pos.x, y, h: 0.35 + Math.abs(Math.sin(s.t * 91.7)) * 0.95 });
+        }
+      }
+      if (!ball.owner && ball.lastTouch === p.id && touchBefore !== p.id && s.phase === "play") {
+        this.parry = { t: s.t, player: p.id, team: p.team };
+        this.poppedAt = this.clock;
+      }
+    }
+    const owner = ball.owner && s.players.find((p) => p.id === ball.owner);
+    this.held += ((owner && owner.role === "GK" ? 1 : 0) - this.held) * Math.min(1, DT * 14);
+  }
+
+  saveOf(i: number): KeeperSave {
+    if (this.playing) return this.recorder.saveOf(i);
+    const s = this.saves.get(this.state.players[i].id);
+    const since = s ? this.clock - s.at : Infinity;
+    return s && since < SAVE_TIME ? { since, x: s.x, y: s.y, h: s.h } : NO_SAVE;
+  }
+  /** Apakah kiper ke-i ini yang sedang (atau baru saja) memegang bola. */
+  holds(i: number): boolean {
+    const p = this.playerPos(i);
+    const b = this.ballPos();
+    return Math.hypot(p.x - b.x, p.y - b.y) < 1.4;
+  }
+  /** Arah hadap kiper: selama menyelamatkan gawang ia tetap menghadap lapangan. */
+  keeperFacing(i: number): number {
+    return this.saveOf(i).since < 1.2 ? (this.playerPos(i).x > 0 ? Math.PI : 0) : this.playerFacing(i);
+  }
+  /** Tempat bola saat dipegang kiper: di ujung tangannya selama terbang, lalu di depan dada. */
+  holdPoint(): { x: number; y: number; h: number } | null {
+    const i = this.state.players.findIndex((p, k) => p.role === "GK" && this.holds(k));
+    if (i < 0) return null;
+    const p = this.playerPos(i);
+    const f = this.keeperFacing(i);
+    const chest = { x: p.x + Math.cos(f) * 0.4, y: p.y + Math.sin(f) * 0.4, h: 1.02 };
+    const s = this.saveOf(i);
+    if (s.since === Infinity) return chest;
+    const k = Math.max(0, Math.min(1, (s.since - 0.7) / 0.45));
+    return { x: s.x + (chest.x - s.x) * k, y: s.y + (chest.y - s.y) * k, h: s.h + (chest.h - s.h) * k };
+  }
+  /** 0..1: seberapa erat bola didekap kiper. */
+  ballHeld(): number {
+    return this.playing ? this.recorder.ballHeld() : this.held;
+  }
+
   private stepOnce() {
     const before = this.state.phase;
+    const touchBefore = this.state.ball.lastTouch;
     this.snapshot();
     step(this.state);
     this.clock += DT;
+    this.watchKeepers(touchBefore);
     const now = this.state.phase;
     if (now === "goal") {
       if (before !== "goal") {
@@ -170,7 +244,10 @@ export class SimView {
     return this.playing ? this.recorder.ballPos() : this.lerpAt(this.state.players.length * 2, this.state.ball.pos);
   }
   ballHeight(): number {
-    return this.playing ? this.recorder.ballHeight() : this.state.ball.height;
+    if (this.playing) return this.recorder.ballHeight();
+    // Bola yang ditepis terpental ke atas sebentar.
+    const pop = (this.clock - this.poppedAt) / 0.7;
+    return Math.max(this.state.ball.height, pop >= 0 && pop < 1 ? Math.sin(pop * Math.PI) * 0.85 : 0);
   }
   ballVel(): Vec {
     return this.playing ? this.recorder.ballVel() : this.state.ball.vel;

@@ -1,20 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { levelOf, opponentStyle, TACTIC_INFO } from "@/coach/tactics";
-import { fulltimeLine, goalShout, kickoffLine, saveLine, shotLine, subLine } from "@/coach/voiceLines";
+import { Director } from "@/coach/director";
+import { shoutFor, tacticLine } from "@/coach/shouts";
 import { matchInfo, parseSubCommand, playerFromSimId } from "@/game/matchInfo";
 import { type MatchSetup, stadiumById } from "@/game/setup";
 import { orderForFormation, overall, type PlayerProfile, toPlayerInput } from "@/game/teams";
 import type { NeuralBrain } from "@/sim/neural";
 import type { TeamId } from "@/sim/types";
 import CoachPanel, { type CoachMessage } from "./coach/CoachPanel";
-import { CommentatorVoice, hasIndonesianVoice, onVoicesChanged } from "./match/commentatorVoice";
+import { Broadcaster } from "./match/broadcaster";
+import ComicShout, { type ComicMoment } from "./match/ComicShout";
 import FirstMatchGuide, { useFirstMatchGuide } from "./match/FirstMatchGuide";
 import Hud from "./match/Hud";
 import MatchScene, { type Controls, type HudData } from "./match/MatchScene";
 import { SimView } from "./match/simView";
-import { StadiumAudio } from "./match/stadiumAudio";
+import { type BallSound, StadiumAudio } from "./match/stadiumAudio";
 import SubsPanel from "./match/SubsPanel";
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {
@@ -148,47 +150,65 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
 
   // ---------------- Komentator bersuara ----------------
   const [voiceOn, setVoiceOn] = useState(true);
-  const voiceReady = useSyncExternalStore(onVoicesChanged, hasIndonesianVoice, () => false);
-  const voiceRef = useRef<CommentatorVoice | null>(null);
-  const spoken = useRef({ started: false, upTo: -1, goals: 0, fulltime: false });
+  const boothRef = useRef<{ voice: Broadcaster; director: Director; upTo: number; parry: number } | null>(null);
+  const [homeId, awayId] = [info.home.team.id, info.away.team.id];
   useEffect(() => {
-    const voice = new CommentatorVoice((talking) => audioRef.current?.duck(talking));
-    voiceRef.current = voice;
-    spoken.current = { started: false, upTo: -1, goals: 0, fulltime: false };
+    const audio = audioRef.current;
+    if (!audio?.context || !audio.booth || !audio.touchline) return;
+    const voice = new Broadcaster(audio.context, audio.booth, audio.touchline, (talking) => audio.duck(talking));
+    const director = new Director({ home: homeId, away: awayId }, (simId) => {
+      const [side, number] = simId.split("-");
+      return number ? `${side === "home" ? homeId : awayId}/${number}` : null;
+    });
+    boothRef.current = { voice, director, upTo: -1, parry: -1 };
+    // Tanpa rekaman (gagal diunduh) laga tetap berjalan dengan suara stadion saja.
+    voice.load(["umum", homeId, awayId]).catch((err) => console.warn("Suara komentator tidak termuat:", err));
     return () => {
-      voice.stop();
-      voiceRef.current = null;
+      voice.close();
+      boothRef.current = null;
     };
-  }, [round]);
+  }, [round, homeId, awayId]);
   useEffect(() => {
-    voiceRef.current?.setEnabled(sound && voiceOn);
-  }, [sound, voiceOn, round]);
+    boothRef.current?.voice.setEnabled(sound && voiceOn);
+  }, [sound, voiceOn, round, homeId, awayId]);
   useEffect(() => {
-    const voice = voiceRef.current;
-    const sp = spoken.current;
-    if (!hud || !voice) return;
-    const nameOf = (id: string) => playerFromSimId(info, id)?.name ?? null;
-    if (!sp.started && voiceReady) {
-      sp.started = true;
-      if (hud.t < 5) voice.say(kickoffLine(info.home.name, info.away.name), 1);
-    }
-    if (hud.goals.length > sp.goals) {
-      sp.goals = hud.goals.length;
-      const g = hud.goals[hud.goals.length - 1];
-      voice.say(goalShout(g.other === "own-goal" ? null : nameOf(g.player), info[g.team].name), 2);
-    } else {
-      // Dari kejadian baru, cukup yang terakhir: komentator tidak boleh tertinggal dari laga.
-      const e = hud.feed.filter((x) => x.t > sp.upTo && (x.type === "shot" || x.type === "save" || x.type === "sub")).at(-1);
-      const who = e && nameOf(e.player);
-      if (e?.type === "save") voice.say(saveLine(info[e.team].name), 0);
-      else if (e && who) voice.say(e.type === "sub" ? subLine(who, info[e.team].name) : shotLine(who), 0);
-    }
-    sp.upTo = hud.t;
-    if (hud.phase === "fulltime" && !sp.fulltime) {
-      sp.fulltime = true;
-      voice.say(fulltimeLine(info.home.name, info.away.name, hud.score.home, hud.score.away), 2);
-    }
-  }, [hud, info, voiceReady]);
+    const b = boothRef.current;
+    if (!hud || !b?.voice.ready || controlsRef.current.paused) return;
+    const events = [...hud.feed, ...hud.goals.filter((g) => !hud.feed.includes(g))].filter((e) => e.t > b.upTo);
+    const parry = hud.parry && hud.parry.t > b.parry ? hud.parry : null;
+    b.upTo = hud.t;
+    if (parry) b.parry = parry.t;
+    const cue = b.director.update(
+      {
+        t: hud.t,
+        duration,
+        phase: hud.phase,
+        replay: hud.replay === "on",
+        score: hud.score,
+        events,
+        parry: parry?.player ?? null,
+        owner: hud.owner,
+        possession: { home: hud.stats.home.possession, away: hud.stats.away.possession },
+        lowestStamina: Math.min(...hud.onField.filter((p) => p.role !== "GK").map((p) => p.stamina)),
+      },
+      b.voice.quiet,
+    );
+    if (cue) b.voice.say(cue.ids, cue.priority);
+  }, [hud, duration]);
+
+  const onBall = useCallback((kind: BallSound, power: number) => audioRef.current?.ball(kind, power), []);
+
+  // ---------------- Teriakan pelatih bergaya komik ----------------
+  const shoutRef = useRef(0);
+  const [comic, setComic] = useState<ComicMoment | null>(null);
+  const hideComic = useCallback(() => setComic(null), []);
+  function shout(text: string) {
+    const what = shoutFor(text);
+    shoutRef.current = performance.now();
+    setComic((c) => ({ id: (c?.id ?? 0) + performance.now(), shout: what, text, stickers: [] }));
+    if (sound) boothRef.current?.voice.shout(what.voice);
+  }
+  const stick = (stickers: string[]) => setComic((c) => (c ? { ...c, stickers } : c));
 
   // Dipanggil setiap ada ringkasan baru dari simulasi (beberapa kali per detik, di luar render).
   // Isinya diperbarui setiap render lewat efek di bawah, agar selalu memakai state terbaru.
@@ -260,6 +280,7 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
   function handleSubCommand(text: string): boolean {
     const cmd = parseSubCommand(text);
     if (!cmd) return false;
+    shout(text);
     pushMessage({ from: "pelatih", text });
     const home = view.state.players.filter((p) => p.team === "home");
     const out =
@@ -290,7 +311,10 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
       from: "asisten",
       text: done ? `Siap Coach. ${done.out} keluar, ${done.in} masuk.` : "Pergantian gagal, coba lagi.",
     });
-    if (done) log.current.instructions.push({ minute: minuteNow(), text, changes: `${done.out} diganti ${done.in}` });
+    if (done) {
+      stick([`${done.in} masuk!`]);
+      log.current.instructions.push({ minute: minuteNow(), text, changes: `${done.out} diganti ${done.in}` });
+    }
     return true;
   }
 
@@ -304,6 +328,7 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
     const s = view.state;
     setCoachError(null);
     setCoachLoading(true);
+    shout(text);
     pushMessage({ from: "pelatih", text });
     try {
       const result = await postJson<{ tactics: typeof s.tactics.home; changes: NonNullable<CoachMessage["changes"]>; reply: string }>("/api/coach", {
@@ -316,6 +341,9 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
         score: { us: s.stats.home.goals, them: s.stats.away.goals },
       });
       view.setTactics("home", result.tactics);
+      stick(result.changes.map((c) => `${TACTIC_INFO[c.key].label} ${c.to > c.from ? "naik" : "turun"}`));
+      const line = tacticLine(result.changes);
+      if (line) boothRef.current?.voice.follow([line]);
       pushMessage({ from: "asisten", text: result.reply, changes: result.changes });
       log.current.instructions.push({
         minute: minuteNow(),
@@ -339,7 +367,6 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
     log.current.goalsCommented = hud.goals.length;
     const scorer = playerFromSimId(info, goal.player);
     const conceding = goal.team === "home" ? info.away : info.home;
-    const askedAt = Date.now();
     const scoreText = `${info.home.name} ${hud.score.home} - ${hud.score.away} ${info.away.name}`;
     postJson<{ text: string }>("/api/commentary", {
       kind: "goal",
@@ -353,8 +380,6 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
     })
       .then((r) => {
         setCommentary({ text: r.text, team: goal.team });
-        // AI lokal kadang lambat; komentar yang sudah basi cukup ditampilkan, tidak dibacakan.
-        if (Date.now() - askedAt < 12000) voiceRef.current?.say(r.text, 1);
       })
       .catch(() => setCommentary({ text: `Gol untuk ${info[goal.team].name}! ${scoreText}.`, team: goal.team }));
   }, [hud, info, duration]);
@@ -399,6 +424,7 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
     setHud(null);
     setMessages([]);
     setCommentary(null);
+    setComic(null);
     setAnalysis(null);
     setBenches({ home: setup.home.bench, away: setup.away.bench });
     log.current = { instructions: [], goalsCommented: 0, analysisRequested: false, msgId: 0, lastAiSub: -999, benchStamina: new Map() };
@@ -427,6 +453,8 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
           view={view}
           controlsRef={controlsRef}
           onHud={onHud}
+          onBall={onBall}
+          shoutRef={shoutRef}
           looks={looks}
           stadium={stadium}
           rosterVersion={rosterVersion}
@@ -461,7 +489,6 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
         setSound={setSound}
         voiceOn={voiceOn}
         setVoiceOn={setVoiceOn}
-        voiceReady={voiceReady}
         onSkipReplay={() => view.skipReplay()}
       />
       {hud && showSubs && hud.phase !== "fulltime" && (
@@ -482,6 +509,7 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
           />
         </aside>
       )}
+      {comic && hud && hud.phase !== "fulltime" && hud.replay !== "on" && <ComicShout moment={comic} accent={info.home.shirt} onDone={hideComic} />}
       {guideOpen && (
         <FirstMatchGuide
           onClose={() => {

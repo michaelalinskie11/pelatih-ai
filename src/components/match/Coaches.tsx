@@ -17,7 +17,7 @@ import type { SimView } from "./simView";
 const MOVES = ["gusar", "instruksi", "marah", "tepuk", "sorak3"];
 const side = new Vector3(0, 1, 0);
 
-function Coach({ model, team, x, viewRef, cheerRef }: { model: number; team: TeamId; x: number; viewRef: RefObject<SimView>; cheerRef: RefObject<Cheer> }) {
+function Coach({ model, team, x, shoutRef, viewRef, cheerRef }: { model: number; team: TeamId; x: number; shoutRef?: RefObject<number>; viewRef: RefObject<SimView>; cheerRef: RefObject<Cheer> }) {
   const gltf = useGLTF(COACH_URL);
   const motion = useGLTF(MOTION_URL);
   const [body, normal, head] = usePeopleTextures([`pelatih${model}-badan`, `pelatih${model}-badan-normal`, `pelatih${model}-kepala`]);
@@ -51,7 +51,11 @@ function Coach({ model, team, x, viewRef, cheerRef }: { model: number; team: Tea
     const other: TeamId = team === "home" ? "away" : "home";
     const ball = view.ballPos();
     st.hold -= dt;
-    if (cheerRef.current[team] > 0.55) {
+    if (shoutRef && performance.now() - shoutRef.current < 3200) {
+      // Pelatihmu meneriakkan instruksi yang baru kamu berikan.
+      st.mood = "instruksi";
+      st.hold = 1.5;
+    } else if (cheerRef.current[team] > 0.55) {
       st.mood = "sorak3";
       st.hold = 2.5;
     } else if (cheerRef.current[other] > 0.55) {
@@ -129,11 +133,11 @@ function TechnicalArea({ neon, bench }: { neon: [string, string]; bench: number 
 /** Posisi pelatih di sepanjang garis; dipakai juga oleh kamera Pelatih. */
 export const COACH_X: Record<TeamId, number> = { home: -3.4, away: 3.4 };
 
-export default function Coaches({ viewRef, cheerRef, neon, bench }: { viewRef: RefObject<SimView>; cheerRef: RefObject<Cheer>; neon: [string, string]; /** Tinggi lantai bangku cadangan. */ bench: number }) {
+export default function Coaches({ shoutRef, viewRef, cheerRef, neon, bench }: { shoutRef: RefObject<number>; viewRef: RefObject<SimView>; cheerRef: RefObject<Cheer>; neon: [string, string]; /** Tinggi lantai bangku cadangan. */ bench: number }) {
   return (
     <group>
       <TechnicalArea neon={neon} bench={bench} />
-      <Coach model={0} team="home" x={COACH_X.home} viewRef={viewRef} cheerRef={cheerRef} />
+      <Coach model={0} team="home" x={COACH_X.home} shoutRef={shoutRef} viewRef={viewRef} cheerRef={cheerRef} />
       <Coach model={2} team="away" x={COACH_X.away} viewRef={viewRef} cheerRef={cheerRef} />
     </group>
   );

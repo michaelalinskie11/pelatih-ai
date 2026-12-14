@@ -3,10 +3,11 @@ import type { Foot, Vec } from "@/sim/types";
 // Perekam tayangan ulang. Yang direkam adalah apa yang TERLIHAT (posisi, arah, tendangan),
 // bukan keadaan simulasi, jadi memutar ulang tidak mungkin mengubah jalannya laga.
 
-/** Nilai per pemain: x, y, arah, kecepatan, detik sejak tendangan, kaki (0 kanan/1 kiri), tenaga. */
-const PER_PLAYER = 7;
-/** Nilai bola: x, y, tinggi, vx, vy. */
-const BALL = 5;
+/** Nilai per pemain: x, y, arah, kecepatan, detik sejak tendangan, kaki (0 kanan/1 kiri), tenaga,
+ *  lalu aksi kiper: detik sejak melompat, titik yang dikejar (x, y, tinggi). */
+const PER_PLAYER = 11;
+/** Nilai bola: x, y, tinggi, vx, vy, didekap kiper (0..1). */
+const BALL = 6;
 
 const BEFORE_GOAL = 2.9;
 export const AFTER_GOAL = 0.6;
@@ -18,15 +19,25 @@ interface Frame {
   v: Float32Array;
 }
 
+/** Aksi kiper saat tembakan datang. Titik yang dikejar dalam koordinat lapangan; `h` = tinggi (meter). */
+export interface KeeperSave {
+  since: number;
+  x: number;
+  y: number;
+  h: number;
+}
+
 export interface ReplaySource {
   count: number;
   playerPos(i: number): Vec;
   playerFacing(i: number): number;
   playerSpeed(i: number): number;
   kickOf(i: number): { since: number; foot: Foot; power: number };
+  saveOf(i: number): KeeperSave;
   ballPos(): Vec;
   ballHeight(): number;
   ballVel(): Vec;
+  ballHeld(): number;
 }
 
 export type ReplayShot = "samping" | "belakang-gawang";
@@ -55,11 +66,12 @@ export class ReplayRecorder {
     for (let i = 0; i < src.count; i++) {
       const p = src.playerPos(i);
       const k = src.kickOf(i);
-      v.set([p.x, p.y, src.playerFacing(i), src.playerSpeed(i), Math.min(k.since, 99), k.foot === "kiri" ? 1 : 0, k.power], i * PER_PLAYER);
+      const g = src.saveOf(i);
+      v.set([p.x, p.y, src.playerFacing(i), src.playerSpeed(i), Math.min(k.since, 99), k.foot === "kiri" ? 1 : 0, k.power, Math.min(g.since, 99), g.x, g.y, g.h], i * PER_PLAYER);
     }
     const b = src.ballPos();
     const bv = src.ballVel();
-    v.set([b.x, b.y, src.ballHeight(), bv.x, bv.y], src.count * PER_PLAYER);
+    v.set([b.x, b.y, src.ballHeight(), bv.x, bv.y, src.ballHeld()], src.count * PER_PLAYER);
     this.frames.push({ time, v });
   }
 
@@ -119,6 +131,14 @@ export class ReplayRecorder {
   kickOf(i: number): { since: number; foot: Foot; power: number } {
     const o = i * PER_PLAYER;
     return { since: this.raw(o + 4) + (this.cursor - this.frames[this.idx].time), foot: this.raw(o + 5) ? "kiri" : "kanan", power: this.raw(o + 6) };
+  }
+  saveOf(i: number): KeeperSave {
+    const o = i * PER_PLAYER;
+    const since = this.raw(o + 7);
+    return { since: since >= 99 ? Infinity : since + (this.cursor - this.frames[this.idx].time), x: this.raw(o + 8), y: this.raw(o + 9), h: this.raw(o + 10) };
+  }
+  ballHeld() {
+    return this.at(this.ballAt + 5);
   }
   private get ballAt() {
     return this.frames[0].v.length - BALL;

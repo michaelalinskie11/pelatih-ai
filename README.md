@@ -62,11 +62,34 @@ Taktikmu tetap menentukan. Melawan otak 5 menit, tim yang bermain serba sedang h
 - **Penonton**: ribuan orang dari 13 avatar. Pose tiap rekaman gerak dihitung sekali dan disimpan sebagai tekstur, lalu GPU memilih pose tiap orang. CPU tidak menggerakkan satu tulang pun selama laga.
 - **Lapangan** dihitung di shader: garis tetap tajam dari jarak berapa pun, belang rumput berubah mengikuti arah kamera, dan lantai LED beriak di bawah bola.
 - **Kamera Pelatih** menonton laga dari balik punggung pelatihmu di pinggir lapangan.
+- **Kiper** membaca arah tembakan, melompat ke sisi yang benar, dan tangannya mengejar posisi bola yang sebenarnya (inverse kinematics sederhana). Hasil tangkapannya tetap ditentukan simulasi, jadi tampilan tidak mengubah jalannya laga.
+- **Instruksi bergaya komik**: pelatih muncul di panel bertinta dan berteriak, para pemain menyahut, lalu analis mengomentari taktik yang baru diterapkan.
 - **Grafis menyesuaikan perangkat.** Ada tiga tingkat, dan turun otomatis jika gambar tersendat. Di GPU bawaan Intel UHD, tingkat sedang berjalan 37 fps dan tingkat ringan 67 fps.
 
 | Kamera Pelatih | Lapangan Kampung |
 |---|---|
 | ![Dari balik punggung pelatih](docs/pelatih.jpg) | ![Laga senja di kampung](docs/kampung.jpg) |
+
+| Instruksi pelatih | Kiper menangkap bola |
+|---|---|
+| ![Panel komik saat pelatih memberi instruksi](docs/komik.jpg) | ![Kiper terbang menangkap tembakan](docs/kiper.jpg) |
+
+## Dua komentator di bilik siaran
+
+Suara komentator dan pelatih **dibuat AI** dengan [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Apache 2.0) di laptop sendiri. Suaranya dirancang dari deskripsi teks, bukan tiruan orang sungguhan.
+
+- Ada 344 rekaman, termasuk teriakan gol untuk setiap pemain. Semuanya ikut di dalam permainan, jadi terdengar sama di semua browser.
+- Setiap rekaman diperiksa Whisper. Baris yang ucapannya melenceng direkam ulang, dan hanya versi terbaik yang disimpan.
+- `src/coach/director.ts` memutuskan siapa bicara dan kapan: gol memotong apa pun, selingan hanya saat sepi, dan lelucon yang sama tidak diulang berturut-turut.
+- Suara bola sengaja lebih keras daripada komentator.
+
+```bash
+bash scripts/voice/setup.sh                   # di WSL, setelah rl/setup-wsl.sh
+npx tsx scripts/voice/dump-lines.ts           # naskah dari src/coach/broadcast.ts
+bash scripts/voice/run.sh record.py rekam     # rekam
+bash scripts/voice/run.sh check.py            # periksa, tulis daftar yang perlu diulang
+bash scripts/voice/run.sh pack.py             # gabungkan ke public/suara
+```
 
 ## AI untuk bahasa, kode untuk aturan
 
@@ -87,7 +110,7 @@ ollama pull qwen3.5:4b
 npm run dev
 ```
 
-Buka http://localhost:3000. Tanpa Ollama, permainan tetap berjalan: asisten memahami perintah umum seperti "tekan" atau "serang lewat sayap" lewat kode. Penyedia online (Gemini, Groq, OpenRouter) bisa dipilih di `.env.local`, tetapi belum diuji. Komentator bersuara butuh Microsoft Edge atau Google Chrome.
+Buka http://localhost:3000. Tanpa Ollama, permainan tetap berjalan: asisten memahami perintah umum seperti "tekan" atau "serang lewat sayap" lewat kode. Penyedia online (Gemini, Groq, OpenRouter) bisa dipilih di `.env.local`, tetapi belum diuji.
 
 ### Melatih otak sendiri
 
@@ -123,6 +146,6 @@ Dibuat dengan Next.js 16, React 19, Three.js, TypeScript, dan PyTorch.
 
 ## Kredit
 
-Pemain, pelatih, penonton, dan rekaman geraknya dari [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT). Tekstur rumput dari [ambientCG](https://ambientcg.com) (CC0). Rinciannya di `public/models/CREDITS.md`. Lambang klub, suara stadion, dan bola dibuat sendiri dengan kode. Semua tim dan pemain adalah parodi fiktif dan tidak terkait dengan klub atau pemain sungguhan.
+Pemain, pelatih, penonton, dan rekaman geraknya dari [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT). Tekstur rumput dari [ambientCG](https://ambientcg.com) (CC0). Rinciannya di `public/models/CREDITS.md`. Suara komentator dibuat dengan VoxCPM2 (Apache 2.0). Huruf Barlow dan Bangers berlisensi OFL. Lambang klub, efek suara stadion, dan bola dibuat sendiri dengan kode. Semua tim dan pemain adalah parodi fiktif dan tidak terkait dengan klub atau pemain sungguhan.
 
 Dikembangkan bersama [Claude Code](https://claude.com/claude-code).

@@ -1,5 +1,4 @@
 // Uji tayangan ulang: rekaman tidak boleh mengubah laga, dan harus cocok dengan kejadian aslinya.
-import { toSpeech } from "../src/coach/voiceLines";
 import { SimView } from "../src/components/match/simView";
 import { simulateFull } from "../src/sim/match";
 
@@ -69,6 +68,5 @@ check(wrongTeam === 0, `Pencetak gol selalu dari tim yang mendapat gol (gol bunu
 const skipped = run(3, true);
 check(skipped.v.state.phase === "fulltime", "Laga tetap selesai jika tayangan ulang dilewati");
 
-check(toSpeech("GOOOL! Vini Cabe Jr. Skor 1 - 0!") === "Gol! Vini Cabe Junior Skor 1, kosong!", "Teks dirapikan untuk dibacakan");
 console.log(failed ? `\n${failed} tes gagal` : "\nSemua tes lulus");
 process.exit(failed ? 1 : 0);

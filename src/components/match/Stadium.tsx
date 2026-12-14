@@ -567,7 +567,7 @@ export default function Stadium({ cheerRef, viewRef, preset, colors, crests, qua
       {!arena && <StringLights color={preset.neon[0]} />}
       {!arena && <Village />}
       <Fans seats={seats} colors={colors} cheerRef={cheerRef} brightness={preset.crowdLight} light={quality < 2} />
-      <Flags seats={near} colors={colors} cheerRef={cheerRef} />
+      <Flags seats={near} colors={colors} teams={crests} cheerRef={cheerRef} />
       <Celebration seats={near} colors={colors} cheerRef={cheerRef} fireworks={preset.floor !== "kaca"} />
       {/* Lantai di luar lapangan */}
       <mesh position={[0, -0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>

@@ -200,7 +200,174 @@ body {
   animation: replay-wipe 0.95s ease-in-out both;
 }
 
+/* ---------------- Panel komik instruksi pelatih ---------------- */
+.font-comic {
+  font-family: var(--font-comic), Impact, sans-serif;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.comic {
+  animation: comic-out 0.25s ease-in 3.95s both;
+}
+.comic-panel {
+  animation: comic-slam 0.34s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  filter: drop-shadow(0 16px 26px rgba(0, 0, 0, 0.5));
+}
+.comic-ink,
+.comic-paper {
+  clip-path: polygon(2% 12%, 97% 0, 100% 88%, 0 100%);
+}
+.comic-ink {
+  background: #0b0d14;
+}
+.comic-paper {
+  background: var(--aksen);
+  overflow: hidden;
+}
+.comic-rays {
+  background: repeating-conic-gradient(from 0deg at 36% 46%, rgba(255, 255, 255, 0.3) 0 3deg, transparent 3deg 9deg);
+  animation: comic-spin 9s linear infinite;
+}
+.comic-dots {
+  background-image: radial-gradient(circle, rgba(11, 13, 20, 0.42) 32%, transparent 34%);
+  background-size: 9px 9px;
+  mask-image: linear-gradient(200deg, transparent 35%, #000);
+}
+.comic-coach {
+  animation: comic-coach 0.42s cubic-bezier(0.2, 1.3, 0.35, 1) 0.08s both;
+  clip-path: inset(-20% -20% 0 -20%);
+}
+.comic-burst {
+  animation:
+    comic-pop 0.36s cubic-bezier(0.2, 1.7, 0.4, 1) 0.24s both,
+    comic-shake 0.09s linear 0.6s 7 alternate;
+}
+.comic-word {
+  font-family: var(--font-comic), Impact, sans-serif;
+  font-size: 66px;
+  letter-spacing: 1px;
+}
+.comic-caption {
+  transform: rotate(-2deg);
+  box-shadow: 5px 5px 0 #0b0d14;
+  animation: comic-caption 0.3s cubic-bezier(0.2, 1.3, 0.4, 1) 0.5s both;
+}
+.comic-sticker {
+  transform: rotate(2deg);
+  box-shadow: 3px 3px 0 #0b0d14;
+  animation: comic-pop 0.3s cubic-bezier(0.2, 1.7, 0.4, 1) both;
+}
+@keyframes comic-slam {
+  from {
+    transform: translateX(-70%) rotate(-9deg) scale(1.25);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes comic-coach {
+  from {
+    transform: translate(-45%, 22%) scale(0.75);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes comic-pop {
+  from {
+    transform: scale(0.1) rotate(-14deg);
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes comic-shake {
+  from {
+    translate: -2px 1px;
+  }
+  to {
+    translate: 3px -2px;
+  }
+}
+@keyframes comic-caption {
+  from {
+    transform: translateX(35%) rotate(5deg);
+    opacity: 0;
+  }
+}
+@keyframes comic-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes comic-out {
+  to {
+    transform: translateX(-30%) rotate(-4deg);
+    opacity: 0;
+  }
+}
+
+/* Balon percakapan di panel asisten. */
+.bubble {
+  position: relative;
+  border: 2.5px solid #0b0d14;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #0b0d14;
+  padding: 0.5rem 0.75rem;
+}
+/* Ekor balon: segitiga tinta di bawah, segitiga warna balon di atasnya. */
+.bubble::before,
+.bubble::after {
+  content: "";
+  position: absolute;
+  bottom: 7px;
+  width: 15px;
+  height: 14px;
+  background: #0b0d14;
+  clip-path: polygon(0 0, 100% 100%, 0 100%);
+}
+.bubble::after {
+  bottom: 9.5px;
+  width: 11px;
+  height: 9.5px;
+  background: inherit;
+}
+.bubble-right::before {
+  right: -15px;
+}
+.bubble-right::after {
+  right: -9px;
+}
+.bubble-left::before {
+  left: -15px;
+  transform: scaleX(-1);
+}
+.bubble-left::after {
+  left: -9px;
+  transform: scaleX(-1);
+}
+.animate-bubble {
+  animation: comic-pop 0.28s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .comic-panel,
+  .comic-coach,
+  .comic-burst,
+  .comic-caption,
+  .comic-sticker,
+  .comic-rays,
+  .animate-bubble {
+    animation-duration: 0.01s;
+    animation-delay: 0s;
+    animation-iteration-count: 1;
+  }
   .animate-replay-wipe {
     display: none;
   }

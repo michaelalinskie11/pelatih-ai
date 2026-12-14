@@ -204,8 +204,6 @@ interface Props {
   setSound: (v: boolean) => void;
   voiceOn: boolean;
   setVoiceOn: (v: boolean) => void;
-  /** false jika perangkat tidak punya suara berbahasa Indonesia. */
-  voiceReady: boolean;
   onSkipReplay: () => void;
 }
 
@@ -301,8 +299,8 @@ export default function Hud(props: Props) {
             </button>
             <button
               onClick={() => props.setVoiceOn(!props.voiceOn)}
-              disabled={!props.voiceReady || !props.sound}
-              title={props.voiceReady ? "Komentator bersuara" : "Browser ini tidak punya suara bahasa Indonesia. Coba Microsoft Edge."}
+              disabled={!props.sound}
+              title="Komentator bersuara (suara dibuat AI)"
               className={`${btn} disabled:cursor-not-allowed disabled:opacity-40 ${props.voiceOn ? off : "text-muted line-through hover:bg-panel-2"}`}
             >
               Komentator

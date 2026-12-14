@@ -3,12 +3,15 @@
 // Halaman uji (/lab): beberapa pemain dari dekat untuk mengkalibrasi model,
 // warna jersey, wajah, rambut, animasi lari, tendangan kaki kiri/kanan, dan selebrasi.
 
-import { OrbitControls } from "@react-three/drei";
+import { OrbitControls, useGLTF } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import { Suspense, useMemo, useRef } from "react";
+import { type Bone, MeshStandardMaterial, type SkinnedMesh, Vector3 } from "three";
+import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { TEAMS } from "@/game/teams";
 import { appearanceFor } from "../match/footballer/appearance";
 import Footballer, { type FootballerDriver, type FootballerLook, type FootballerSample } from "../match/footballer/Footballer";
+import { aimBone, COACH_URL, MOTION_URL, playAll, usePeopleTextures } from "../match/footballer/people";
 
 type Mode = "tendang-kanan" | "tendang-kiri" | "jogging" | "sprint" | "joget" | "diam";
 
@@ -31,6 +34,66 @@ function useDriver(mode: Mode, x: number) {
 }
 
 const MODES: Mode[] = ["tendang-kanan", "tendang-kiri", "jogging", "sprint", "joget", "diam"];
+
+/** Potret pelatih untuk panel komik (?view=potret&gerak=instruksi&t=detik): latar transparan, cahaya keras dari samping. */
+function Portrait() {
+  const q = new URLSearchParams(window.location.search);
+  const gltf = useGLTF(COACH_URL);
+  const motion = useGLTF(MOTION_URL);
+  const [body, normal, head] = usePeopleTextures(["pelatih0-badan", "pelatih0-badan-normal", "pelatih0-kepala"]);
+  const root = useMemo(() => {
+    const o = cloneSkinned(gltf.scene.children[0]);
+    o.traverse((m) => {
+      if ((m as Bone).isBone && typeof m.userData.name === "string") m.name = m.userData.name;
+      if ((m as SkinnedMesh).isSkinnedMesh) {
+        (m as SkinnedMesh).material = new MeshStandardMaterial(m.name.startsWith("kepala") ? { map: head, roughness: 0.6 } : { map: body, normalMap: normal, roughness: 0.8 });
+        m.frustumCulled = false;
+      }
+    });
+    const name = q.get("gerak") ?? "instruksi";
+    const { mixer } = playAll(o, motion.animations, [name], name);
+    mixer.setTime(Number(q.get("t") ?? 1));
+    if (q.get("tunjuk")) {
+      // Telunjuk ke arah pembaca: lengan diputar ke depan kamera, jari selain telunjuk ditekuk.
+      o.updateMatrixWorld(true);
+      const bone = (n: string) => o.getObjectByName(`Bip01_R_${n}`) as Bone;
+      const at = new Vector3(0.1, 1.42, 1.6);
+      aimBone(bone("UpperArm"), bone("Forearm"), at, 1);
+      aimBone(bone("Forearm"), bone("Hand"), at, 1);
+      aimBone(bone("Hand"), bone("Finger1"), at, 1);
+      aimBone(bone("Finger1"), bone("Finger11"), at, 1);
+      for (const f of ["2", "3", "4"]) for (const k of ["", "1", "2"]) bone(`Finger${f}${k}`)?.rotateZ(-1.15);
+    }
+    return o;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- alamat halaman tidak berubah selama halaman terbuka
+  }, [gltf, motion, body, normal, head]);
+  return <primitive object={root} rotation={[0, Number(q.get("putar") ?? 0.35), 0]} />;
+}
+
+/** Uji penyelamatan (?view=kiper&t=detik): lima kiper mengejar bola dari kiri jauh sampai kanan jauh. */
+const REACHES = [-1.35, -0.7, 0, 0.7, 1.35];
+function Keeper({ off, x }: { off: number; x: number }) {
+  const team = TEAMS[0];
+  const p = team.squad[0];
+  const ball = { x: x + off, y: 0.5 + Math.abs(off) * 0.4, z: 0.1 };
+  const driver = useRef<FootballerDriver>({
+    read(out: FootballerSample) {
+      const frozen = new URLSearchParams(window.location.search).get("t");
+      const t = frozen !== null ? Number(frozen) : (performance.now() / 1000) % 2.4;
+      Object.assign(out, { x, z: 0, facing: Math.PI / 2, speed: 0, sinceKick: Infinity, celebrating: false, save: { since: t, ...ball }, holding: 0 });
+    },
+  });
+  const look = useMemo<FootballerLook>(() => ({ teamId: team.id, shirt: "#2bb3a0", shorts: "#1d1d1d", socks: "#2bb3a0", keeper: true, gloves: "#f2f2f2", number: 1, name: p.name, appearance: appearanceFor(p.id) }), [team, p]);
+  return (
+    <group>
+      <Footballer look={look} driverRef={driver} />
+      <mesh position={[ball.x, ball.y, ball.z + 0.12]}>
+        <sphereGeometry args={[0.13, 20, 14]} />
+        <meshStandardMaterial color="#ffffff" />
+      </mesh>
+    </group>
+  );
+}
 
 function Player({ mode, index, keeper }: { mode: Mode; index: number; keeper: boolean }) {
   const x = (index - (MODES.length - 1) / 2) * 1.3;
@@ -56,7 +119,21 @@ export default function LabScene() {
   // "dekat" = close-up kepala pemain kedua (untuk memeriksa wajah & rambut).
   const closeX = (1 - (MODES.length - 1) / 2) * 1.3;
   const camera =
-    view === "belakang" ? ([0, 1.6, -6.5] as const) : view === "dekat" ? ([closeX + 0.15, 1.72, 0.9] as const) : ([0, 1.5, 6.5] as const);
+    view === "kiper" ? ([0, 1.5, 10.5] as const) : view === "belakang" ? ([0, 1.6, -6.5] as const) : view === "dekat" ? ([closeX + 0.15, 1.72, 0.9] as const) : ([0, 1.5, 6.5] as const);
+  if (view === "potret") {
+    return (
+      <div className="fixed inset-0">
+        <Canvas gl={{ alpha: true, preserveDrawingBuffer: true }} camera={{ position: [0.1, 1.12, 1.75], fov: 46 }} onCreated={({ camera }) => camera.lookAt(0, 1.42, 0)}>
+          <ambientLight intensity={0.7} />
+          <directionalLight position={[-3, 4, 3]} intensity={4} />
+          <directionalLight position={[4, 2, -2]} intensity={3} color="#bcd8ff" />
+          <Suspense fallback={null}>
+            <Portrait />
+          </Suspense>
+        </Canvas>
+      </div>
+    );
+  }
   const target = view === "dekat" ? ([closeX, 1.62, 0] as const) : ([0, 1, 0] as const);
   return (
     <div className="fixed inset-0 bg-slate-800">
@@ -69,9 +146,9 @@ export default function LabScene() {
           <meshStandardMaterial color="#3f9b4a" />
         </mesh>
         <Suspense fallback={null}>
-          {MODES.map((m, i) => (
-            <Player key={m} mode={m} index={i} keeper={i === MODES.length - 1} />
-          ))}
+          {view === "kiper"
+            ? REACHES.map((off, i) => <Keeper key={off} off={off} x={(i - 2) * 2.3} />)
+            : MODES.map((m, i) => <Player key={m} mode={m} index={i} keeper={i === MODES.length - 1} />)}
         </Suspense>
         <OrbitControls target={[...target]} />
       </Canvas>

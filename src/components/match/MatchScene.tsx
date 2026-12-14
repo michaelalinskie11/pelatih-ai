@@ -18,6 +18,8 @@ import MatchPlayer, { type TeamLook } from "./MatchPlayer";
 import Pitch from "./Pitch";
 import Stadium from "./Stadium";
 import type { ReplayState, SimView } from "./simView";
+import Replies from "./Replies";
+import type { BallSound } from "./stadiumAudio";
 
 export type CameraMode = "tv" | "pelatih" | "atas" | "bebas";
 
@@ -40,6 +42,9 @@ export interface HudData {
   feed: MatchEvent[];
   /** Semua gol (untuk memicu komentator). */
   goals: MatchEvent[];
+  /** Pembawa bola saat ini, dan kiper yang terakhir menepis bola. */
+  owner: string | null;
+  parry: { t: number; player: string; team: TeamId } | null;
   /** Pemain terbaik, baru ada setelah peluit akhir. */
   best: Standout | null;
   /** Pemain di lapangan saat ini (untuk panel pergantian pemain). */
@@ -59,6 +64,8 @@ function snapshot(view: SimView): HudData {
     tactics: { home: { ...s.tactics.home }, away: { ...s.tactics.away } },
     feed: s.events.filter((e) => e.type !== "pass").slice(-6),
     goals: s.events.filter((e) => e.type === "goal"),
+    owner: s.ball.owner,
+    parry: view.parry,
     best: s.phase === "fulltime" ? bestPlayer(s.events, s.stats.home.goals === s.stats.away.goals ? null : s.stats.home.goals > s.stats.away.goals ? "home" : "away") : null,
   };
 }
@@ -70,14 +77,17 @@ function SimRunner({
   controlsRef,
   cheerRef,
   onHud,
+  onBall,
 }: {
   viewRef: RefObject<SimView>;
   controlsRef: RefObject<Controls>;
   cheerRef: RefObject<Cheer>;
   onHud: (d: HudData) => void;
+  onBall: (kind: BallSound, power: number) => void;
 }) {
   const timer = useRef(0);
   const lastReplay = useRef<ReplayState>("off");
+  const ball = useRef({ vx: 0, vy: 0, parry: 0 });
   useFrame((_, dt) => {
     const c = controlsRef.current;
     // Selebrasi gol selalu diputar kecepatan normal, meski laga sedang dipercepat.
@@ -93,6 +103,24 @@ function SimRunner({
         cheer[e.team] = Math.max(cheer[e.team], 0.3);
       }
     }
+    // Suara bola dipicu tepat di frame kejadiannya, bukan menunggu ringkasan HUD.
+    const s = viewRef.current.state;
+    const b = ball.current;
+    for (const e of fresh) {
+      if (e.type === "pass" || e.type === "shot") onBall("tendang", s.players.find((p) => p.id === e.player)?.lastKick?.power ?? 0.5);
+      else if (e.type === "steal") onBall("rebut", 0.5);
+      else if (e.type === "save") onBall("sarung", 1);
+      else if (e.type === "goal") onBall("jaring", 1);
+    }
+    const parry = viewRef.current.parry;
+    if (parry && parry.t !== b.parry) {
+      b.parry = parry.t;
+      onBall("sarung", 1);
+    }
+    // Bola membentur papan iklan: arahnya berbalik di tepi lapangan.
+    if (!s.ball.owner && ((Math.abs(s.ball.pos.y) > HALF_WIDTH - 0.8 && b.vy * s.ball.vel.y < -1) || (Math.abs(s.ball.pos.x) > HALF_LENGTH - 0.8 && b.vx * s.ball.vel.x < -1))) onBall("papan", 0.6);
+    b.vx = s.ball.vel.x;
+    b.vy = s.ball.vel.y;
     // Semangat meluruh perlahan (sekitar 6 detik setelah gol).
     cheer.home = Math.max(0, cheer.home - dt * 0.16);
     cheer.away = Math.max(0, cheer.away - dt * 0.16);
@@ -115,6 +143,7 @@ function Ball3D({ viewRef, controlsRef }: { viewRef: RefObject<SimView>; control
   const texture = useMemo(() => makeBallTexture(), []);
   useEffect(() => () => texture.dispose(), [texture]);
   const axis = useRef(new Vector3());
+  const grip = useRef(new Vector3());
   useFrame((_, dt) => {
     const m = mesh.current;
     if (!m) return;
@@ -122,10 +151,13 @@ function Ball3D({ viewRef, controlsRef }: { viewRef: RefObject<SimView>; control
     const p = view.ballPos();
     const h = view.ballHeight();
     // Dibesarkan sedikit hanya dari kamera jauh; dari dekat memakai ukuran bola sungguhan.
-    const scale = view.replay === "on" || controlsRef.current.camera === "pelatih" ? 0.68 : BALL_VISUAL_SCALE;
+    const scale = view.replay === "on" || controlsRef.current.camera === "pelatih" ? 0.68 : BALL_VISUAL_SCALE - view.ballHeld() * 0.34;
     m.scale.setScalar(scale);
     // Tinggi semu untuk umpan lambung/tembakan (parabola sederhana).
     m.position.set(p.x, BALL_RADIUS * scale + h * h * 1.6, p.y);
+    const held = view.ballHeld();
+    const hand = held > 0.02 ? view.holdPoint() : null;
+    if (hand) m.position.lerp(grip.current.set(hand.x, hand.h, hand.y), held);
     // Bola menggelinding: berputar pada sumbu tegak lurus arah gerak (sim y = dunia z).
     const vel = view.ballVel();
     const speed = Math.hypot(vel.x, vel.y);
@@ -152,11 +184,18 @@ function CameraController({
   cheerRef: RefObject<Cheer>;
 }) {
   const cam = useRef({ look: new Vector3(), pos: new Vector3(0, 18, 30) });
+  const zoom = useRef(0);
   const replayCam = useRef({ shot: "" as string, look: new Vector3(), saved: new Vector3() });
   useFrame(({ camera, size }, dt) => {
     // Layar tegak (HP): sudut pandang dilebarkan agar pemain di kiri-kanan bola tetap terlihat.
-    const fov = (size.width < size.height ? 56 : 34) + (controlsRef.current.camera === "pelatih" && viewRef.current.replay !== "on" ? 14 : 0);
-    if (camera instanceof PerspectiveCamera && camera.fov !== fov) {
+    const replaying = viewRef.current.replay === "on";
+    const wide = (size.width < size.height ? 56 : 34) + (controlsRef.current.camera === "pelatih" && !replaying ? 14 : 0);
+    // Kamera TV mendekat saat bola memasuki daerah gawang, seperti juru kamera siaran.
+    const near = Math.min(1, Math.max(0, (Math.abs(viewRef.current.ballPos().x) - 9) / 6));
+    const tv = controlsRef.current.camera === "tv" && !replaying && viewRef.current.state.phase === "play";
+    zoom.current += ((tv ? near : 0) - zoom.current) * Math.min(1, dt * 1.8);
+    const fov = wide * (1 - 0.34 * zoom.current);
+    if (camera instanceof PerspectiveCamera && Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
@@ -196,7 +235,7 @@ function CameraController({
       const lift = viewRef.current.state.phase === "goal" ? Math.min(1, party * 1.4) : 0;
       const side = cheer.home >= cheer.away ? -1 : 1;
       c.pos.lerp(new Vector3(ball.x * 0.72 + side * lift * 4, 11 - lift * 2, 29 - lift * 4), k);
-      c.look.lerp(new Vector3(ball.x * 0.9 * (1 - lift) + side * lift * 9, 0.8 + lift * 5.5, (ball.y * 0.35 - (size.width < size.height ? 5 : 1)) * (1 - lift) - lift * 12), k);
+      c.look.lerp(new Vector3(ball.x * (0.9 + 0.06 * zoom.current) * (1 - lift) + side * lift * 9, 0.8 + lift * 5.5, (ball.y * 0.35 - (size.width < size.height ? 5 : 1)) * (1 - lift) - lift * 12), k);
     } else if (mode === "pelatih") {
       // Dari balik punggung pelatih tuan rumah: pemain mengambil posisi di pinggir lapangan.
       const x = COACH_X.home;
@@ -273,13 +312,16 @@ interface Props {
   view: SimView;
   controlsRef: RefObject<Controls>;
   onHud: (d: HudData) => void;
+  onBall: (kind: BallSound, power: number) => void;
+  /** Waktu (performance.now) instruksi terakhir: pelatih berteriak dan pemain menyahut. */
+  shoutRef: RefObject<number>;
   looks: Record<TeamId, TeamLook>;
   stadium: StadiumPreset;
   /** Berubah setiap ada pergantian pemain, agar daftar pemain di scene diperbarui. */
   rosterVersion: number;
 }
 
-function MatchScene({ view, controlsRef, onHud, looks, stadium }: Props) {
+function MatchScene({ view, controlsRef, onHud, onBall, shoutRef, looks, stadium }: Props) {
   const viewRef = useRef(view);
   const fanColors = useMemo(
     () => ({ home: [looks.home.shirt, looks.home.shorts] as [string, string], away: [looks.away.shirt, looks.away.shorts] as [string, string] }),
@@ -328,7 +370,7 @@ function MatchScene({ view, controlsRef, onHud, looks, stadium }: Props) {
       <Suspense fallback={null}>
         <Pitch preset={stadium} viewRef={viewRef} cheerRef={cheerRef} teamColors={teamColors} />
         <Stadium cheerRef={cheerRef} viewRef={viewRef} preset={stadium} colors={fanColors} crests={crests} quality={quality} />
-        <Coaches viewRef={viewRef} cheerRef={cheerRef} neon={stadium.neon} bench={stadium.shape === "arena" ? 0.75 : 0.3} />
+        <Coaches shoutRef={shoutRef} viewRef={viewRef} cheerRef={cheerRef} neon={stadium.neon} bench={stadium.shape === "arena" ? 0.75 : 0.3} />
         {view.state.players.map((p, i) => (
           // Batas sendiri-sendiri: pemain pengganti yang wajahnya belum termuat tidak membuat stadion ikut hilang.
           <Suspense key={p.id} fallback={null}>
@@ -336,11 +378,12 @@ function MatchScene({ view, controlsRef, onHud, looks, stadium }: Props) {
           </Suspense>
         ))}
         {/* Di dalam batas yang sama dengan stadion: laga baru berjalan setelah semuanya siap. */}
-        <SimRunner viewRef={viewRef} controlsRef={controlsRef} cheerRef={cheerRef} onHud={onHud} />
+        <SimRunner viewRef={viewRef} controlsRef={controlsRef} cheerRef={cheerRef} onHud={onHud} onBall={onBall} />
         <Ready onReady={setReady} />
       </Suspense>
       <Ball3D viewRef={viewRef} controlsRef={controlsRef} />
       <BallMarker viewRef={viewRef} colors={ballColors} />
+      <Replies viewRef={viewRef} shoutRef={shoutRef} />
 
       <CameraController viewRef={viewRef} controlsRef={controlsRef} cheerRef={cheerRef} />
       <FreeCamera viewRef={viewRef} controlsRef={controlsRef} />

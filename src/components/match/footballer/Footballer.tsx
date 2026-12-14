@@ -11,7 +11,7 @@ import { type AnimationClip, type Bone, DoubleSide, type Group, type Mesh, MeshS
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { type Appearance, HEADS_WITH_HAIR } from "./appearance";
 import { type KitLook, makeKitTexture } from "./kit";
-import { MOTION_URL, playAll, PLAYER_URL, rotateBoneWorld, usePeopleTextures } from "./people";
+import { aimBone, MOTION_URL, playAll, PLAYER_URL, rotateBoneWorld, usePeopleTextures } from "./people";
 
 export interface FootballerLook extends Omit<KitLook, "skin" | "boots"> {
   appearance: Appearance;
@@ -29,6 +29,10 @@ export interface FootballerSample {
   kickFoot: "kanan" | "kiri";
   kickPower: number;
   celebrating: boolean;
+  /** Kiper: detik sejak mulai mengejar tembakan (Infinity = tidak), dan titik dunia yang dikejar. */
+  save?: { since: number; x: number; y: number; z: number };
+  /** Kiper: 0..1 mendekap bola. */
+  holding?: number;
   /** Laju animasi tubuh: 1 normal, <1 gerak lambat, 0 berhenti. */
   timeScale?: number;
 }
@@ -41,7 +45,7 @@ const CHEERS = ["sorak1", "sorak2", "sorak3"];
 const MOVES = ["diam", "jalan", "jogging", "sprint", ...CHEERS];
 
 /** Tulang yang diputar kode di atas rekaman gerak. */
-const POSED = ["Spine", "Spine1", "Neck", ...["L", "R"].flatMap((s) => ["Thigh", "Calf", "Foot", "UpperArm", "Forearm"].map((b) => `${s}_${b}`))];
+const POSED = ["Spine", "Spine1", "Neck", ...["L", "R"].flatMap((s) => ["Hand", "Thigh", "Calf", "Foot", "UpperArm", "Forearm"].map((b) => `${s}_${b}`))];
 
 function buildRig(source: Object3D, clips: AnimationClip[], look: FootballerLook, tex: { normal: Texture; head: Texture; headNormal: Texture; hair?: Texture }) {
   const root = cloneSkinned(source);
@@ -96,6 +100,8 @@ const WALK = 1.4;
 const JOG = 3.07;
 const SPRINT = 5.84;
 const KICK_TIME = 0.46;
+/** Sama dengan SAVE_TIME di simView: satu aksi penyelamatan sampai berdiri lagi. */
+const SAVE_TIME = 1.35;
 
 /** Kurva tendangan: ayun ke belakang, sapuan ke depan, lalu kembali. Mengembalikan [paha, betis]. */
 function kickCurve(t: number, power: number): [number, number] {
@@ -114,7 +120,16 @@ function kickCurve(t: number, power: number): [number, number] {
   return [-1.15 * amp * (1 - k) ** 2, 0]; // kembali
 }
 
+/** Tahap penyelamatan: melompat, meregang, jatuh, lalu bangun. Mengembalikan 0..1 = seberapa jauh terentang. */
+function saveCurve(t: number): number {
+  if (t < 0.3) return Math.sin((t / 0.3) * (Math.PI / 2));
+  if (t < 0.8) return 1;
+  return Math.max(0, 1 - ((t - 0.8) / 0.55) ** 2 * (3 - 2 * ((t - 0.8) / 0.55)));
+}
+
 const side = new Vector3();
+const ballAt = new Vector3();
+const chest = new Vector3();
 const up = new Vector3(0, 1, 0);
 const front = new Vector3();
 
@@ -131,6 +146,7 @@ export default function Footballer({ look, driverRef }: Props) {
   if (HEADS_WITH_HAIR.has(h)) names.push(`rambut${h}`);
   const [normal, head, headNormal, hair] = usePeopleTextures(names);
   const group = useRef<Group>(null);
+  const tilt = useRef<Group>(null);
   const rig = useMemo(() => buildRig(model.scene, motion.animations, look, { normal, head, headNormal, hair }), [model, motion, look, normal, head, headNormal, hair]);
   useEffect(() => () => rig.dispose(), [rig]);
 
@@ -144,7 +160,8 @@ export default function Footballer({ look, driverRef }: Props) {
 
   useFrame((_, dt) => {
     const g = group.current;
-    if (!g) return;
+    const body = tilt.current;
+    if (!g || !body) return;
     const st = state.current;
     const s = st.sample;
     driverRef.current.read(s);
@@ -212,6 +229,44 @@ export default function Footballer({ look, driverRef }: Props) {
       }
     }
 
+    // Penyelamatan: badan rebah ke arah bola dan kedua tangan mengejar posisi bola yang sebenarnya.
+    const save = s.save && s.save.since < SAVE_TIME && !s.celebrating ? s.save : null;
+    const stretch = save ? saveCurve(save.since) : 0;
+    if (save) {
+      ballAt.set(save.x - s.x, 0, save.z - s.z);
+      // Jarak menyamping bola dari badan, dalam sudut pandang kiper (+ = sisi kirinya).
+      const off = Math.max(-1.7, Math.min(1.7, ballAt.dot(side)));
+      const far = Math.max(0, Math.min(1, (Math.abs(off) - 0.25) / 0.75));
+      const dir = Math.sign(off) || 1;
+      const air = save.since < 0.55 ? Math.sin((save.since / 0.55) * Math.PI) : 0;
+      body.rotation.z = -dir * 1.28 * far * stretch;
+      // Badan digeser supaya bahunya, bukan kakinya, yang sampai lebih dulu ke bola.
+      body.position.set(dir * (Math.abs(off) - 0.5 - 1.15 * far) * far * stretch, (0.2 * far + 0.12) * air + 0.13 * far * stretch, 0);
+      g.updateMatrixWorld(true);
+      const bend = far * stretch;
+      rotateBoneWorld(rig.bone(`${dir > 0 ? "L" : "R"}_Thigh`), side, -0.55 * bend);
+      rotateBoneWorld(rig.bone(`${dir > 0 ? "L" : "R"}_Calf`), side, 0.9 * bend);
+      rotateBoneWorld(rig.bone(`${dir > 0 ? "R" : "L"}_Thigh`), front, -dir * 0.25 * bend);
+      ballAt.set(save.x, save.y, save.z).addScaledVector(front, 0.12);
+    } else {
+      body.rotation.z = 0;
+      body.position.set(0, 0, 0);
+    }
+    const hold = look.keeper ? (s.holding ?? 0) : 0;
+    if (hold > 0.05) {
+      // Mendekap bola di depan dada (bolanya digambar di titik yang sama oleh Ball3D).
+      const spine = rig.bone("Spine2");
+      if (spine) chest.setFromMatrixPosition(spine.matrixWorld).addScaledVector(front, 0.34);
+      ballAt.lerp(chest, save ? Math.min(1, Math.max(0, (save.since - 0.7) / 0.45)) : 1);
+    }
+    const reach = Math.max(stretch, hold);
+    if (reach > 0.02) {
+      for (const b of ["L", "R"]) {
+        aimBone(rig.bone(`${b}_UpperArm`), rig.bone(`${b}_Forearm`), ballAt, reach * 0.92);
+        aimBone(rig.bone(`${b}_Forearm`), rig.bone(`${b}_Hand`), ballAt, reach);
+      }
+    }
+
     // Tendangan: paha & betis kaki penendang, diimbangi putaran badan dan ayunan lengan.
     if (s.sinceKick < KICK_TIME && !s.celebrating) {
       const [thigh, calf] = kickCurve(s.sinceKick, s.kickPower);
@@ -226,7 +281,9 @@ export default function Footballer({ look, driverRef }: Props) {
 
   return (
     <group ref={group}>
-      <primitive object={rig.root} />
+      <group ref={tilt}>
+        <primitive object={rig.root} />
+      </group>
     </group>
   );
 }

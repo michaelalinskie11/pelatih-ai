@@ -5,6 +5,7 @@ import { type RefObject, useEffect, useMemo, useRef } from "react";
 import {
   AdditiveBlending,
   type BufferGeometry,
+  CanvasTexture,
   Color,
   CylinderGeometry,
   DoubleSide,
@@ -15,7 +16,10 @@ import {
   Object3D,
   PlaneGeometry,
   type Points,
+  SRGBColorSpace,
 } from "three";
+import { crestUrl } from "@/game/crests";
+import { teamById } from "@/game/teams";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Suasana tribun: bendera, konfeti, dan kembang api. Orang-orangnya ada di Fans.tsx.
@@ -68,8 +72,8 @@ function setCheerUniform(u: { value: [number, number] }, c: Cheer) {
 // --- Bendera yang dikibarkan penonton ----------------------------------------
 
 function flagGeometry() {
-  const pole = new CylinderGeometry(0.02, 0.02, 2.4, 4).translate(0, 1.2, 0);
-  const cloth = new PlaneGeometry(1.0, 0.62, 12, 1).translate(0.5, 2.05, 0);
+  const pole = new CylinderGeometry(0.018, 0.018, 2.7, 5).translate(0, 1.35, 0);
+  const cloth = new PlaneGeometry(1.35, 0.9, 14, 2).translate(0.675, 2.22, 0);
   const mark = (g: BufferGeometry, v: number) => {
     const n = g.getAttribute("position").count;
     g.setAttribute("fCloth", new Float32BufferAttribute(new Array(n).fill(v), 1));
@@ -81,11 +85,72 @@ function flagGeometry() {
   return merged;
 }
 
-function flagMaterial() {
+/** Desain bendera per klub: lambang besar, belang warna klub dengan lambang, dan nama klub. */
+const FLAG_DESIGNS = 3;
+
+/** Satu tekstur untuk semua bendera: baris = tim, kolom = desain. Lambang menyusul begitu termuat. */
+function flagTexture(colors: FanColors, teams: [string?, string?]) {
+  const [w, h] = [384, 256];
+  const c = document.createElement("canvas");
+  c.width = w * FLAG_DESIGNS;
+  c.height = h * 2;
+  const g = c.getContext("2d")!;
+  const tex = new CanvasTexture(c);
+  tex.colorSpace = SRGBColorSpace;
+  tex.anisotropy = 8;
+  ([0, 1] as const).forEach((side) => {
+    const [main, second] = side === 0 ? colors.home : colors.away;
+    const id = teams[side];
+    const light = (hex: string) => [1, 3, 5].reduce((s, i, k) => s + parseInt(hex.slice(i, i + 2), 16) * [0.299, 0.587, 0.114][k], 0) > 150;
+    const draw = (crest?: HTMLImageElement) => {
+      for (let d = 0; d < FLAG_DESIGNS; d++) {
+        g.save();
+        g.translate(d * w, side * h);
+        g.beginPath();
+        g.rect(0, 0, w, h);
+        g.clip();
+        g.fillStyle = main;
+        g.fillRect(0, 0, w, h);
+        g.fillStyle = second;
+        if (d === 0) {
+          g.fillRect(0, 0, w, 26);
+          g.fillRect(0, h - 26, w, 26);
+          if (crest) g.drawImage(crest, w / 2 - 80, 38, 160, 180);
+        } else if (d === 1) {
+          for (let k = 0; k < 3; k++) g.fillRect(64 + k * 128, 0, 64, h);
+          if (crest) g.drawImage(crest, w / 2 - 68, 52, 136, 152);
+        } else {
+          g.beginPath();
+          g.moveTo(0, 0);
+          g.lineTo(120, h / 2);
+          g.lineTo(0, h);
+          g.fill();
+          g.fillStyle = light(main) ? "#10131b" : "#ffffff";
+          g.font = "800 84px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+          g.textAlign = "center";
+          const words = (id ? teamById(id).name : "").toUpperCase().split(" ");
+          const lines = [words.slice(0, -1).join(" "), words.at(-1) ?? ""];
+          lines.forEach((t, k) => g.fillText(t, w / 2 + 44, 116 + k * 88, w - 130));
+        }
+        g.restore();
+      }
+      tex.needsUpdate = true;
+    };
+    draw();
+    if (!id) return;
+    const img = new Image();
+    img.onload = () => draw(img);
+    img.src = crestUrl(id);
+    document.fonts?.ready.then(() => draw(img.complete && img.naturalWidth ? img : undefined));
+  });
+  return tex;
+}
+
+function flagMaterial(map: CanvasTexture) {
   const uniforms = { uTime: { value: 0 }, uCheer: { value: [0, 0] as [number, number] } };
-  const mat = new MeshStandardMaterial({ roughness: 0.9, side: DoubleSide });
+  const mat = new MeshStandardMaterial({ map, roughness: 0.9, side: DoubleSide });
   mat.userData.u = uniforms;
-  mat.customProgramCacheKey = () => "crowd-flag-v1";
+  mat.customProgramCacheKey = () => "bendera-v2";
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uniforms.uTime;
     shader.uniforms.uCheer = uniforms.uCheer;
@@ -93,24 +158,29 @@ function flagMaterial() {
       .replace(
         "#include <common>",
         `#include <common>
-        attribute float fCloth; attribute vec2 iFlag;
+        attribute float fCloth; attribute vec3 iFlag;
         uniform float uTime; uniform vec2 uCheer;
+        varying float vCloth;
         mat2 rot2(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }`,
       )
+      .replace("#include <uv_vertex>", `#include <uv_vertex>\nvMapUv = vec2((uv.x + iFlag.z) / ${FLAG_DESIGNS}.0, (uv.y + (iFlag.x < 0.5 ? 1.0 : 0.0)) * 0.5);\nvCloth = fCloth;`)
       .replace(
         "#include <begin_vertex>",
         `vec3 transformed = vec3(position);
         float phase = iFlag.y * 6.2831;
         float cheer = iFlag.x < 0.5 ? uCheer.x : uCheer.y;
         // Kain berkibar: gelombang yang makin besar ke ujung bendera.
-        float along = clamp(transformed.x, 0.0, 1.0);
-        transformed.z += fCloth * sin(transformed.x * 6.0 - uTime * (5.0 + cheer * 6.0) + phase) * along * (0.1 + cheer * 0.12);
+        float along = clamp(transformed.x / 1.35, 0.0, 1.0);
+        transformed.z += fCloth * sin(transformed.x * 5.0 - uTime * (5.0 + cheer * 6.0) + phase + transformed.y) * along * (0.13 + cheer * 0.12);
+        transformed.y -= fCloth * along * along * 0.1;
         // Seluruh tiang diayun ke kiri-kanan saat timnya mencetak gol.
-        float sway = (0.12 + cheer * 0.55) * sin(uTime * (1.6 + cheer * 3.0) + phase);
+        float sway = (0.14 + cheer * 0.55) * sin(uTime * (1.6 + cheer * 3.0) + phase);
         transformed.xy = rot2(sway) * transformed.xy;
         transformed.y += cheer * max(0.0, sin(uTime * 7.0 + phase)) * 0.5;`,
-      )
-      .replace("#include <color_vertex>", "#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nif (fCloth < 0.5) vColor.rgb = vec3(0.22);\n#endif");
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vCloth;")
+      .replace("#include <map_fragment>", "#include <map_fragment>\nif (vCloth < 0.5) diffuseColor.rgb = vec3(0.2);");
   };
   return mat;
 }
@@ -120,41 +190,45 @@ function flagMaterial() {
 interface FlagsProps {
   seats: Seat[];
   colors: FanColors;
+  teams: [string?, string?];
   cheerRef: RefObject<Cheer>;
 }
 
-/** Bendera besar yang dikibarkan pendukung kedua tim. */
-export function Flags({ seats, colors, cheerRef }: FlagsProps) {
+/** Bendera besar klub yang sedang bertanding, dikibarkan pendukungnya masing-masing. */
+export function Flags({ seats, colors, teams, cheerRef }: FlagsProps) {
   const flags = useRef<InstancedMesh>(null);
-  const material = useMemo(() => flagMaterial(), []);
-  const flagSeats = useMemo(() => seats.map((s, i) => ({ s, i, side: fanSide(s, i) })).filter(({ s, i, side }) => side !== 2 && s.z < 8 && hash(i, 7) < 0.045), [seats]);
+  const map = useMemo(() => flagTexture(colors, teams), [colors, teams]);
+  const material = useMemo(() => flagMaterial(map), [map]);
+  const flagSeats = useMemo(() => seats.map((s, i) => ({ s, i, side: fanSide(s, i) })).filter(({ s, i, side }) => side !== 2 && s.z < 8 && hash(i, 7) < 0.05), [seats]);
   const geometry = useMemo(() => {
     const geo = flagGeometry();
-    const data = new Float32Array(flagSeats.length * 2);
-    flagSeats.forEach(({ i, side }, k) => data.set([side, hash(i, 8)], k * 2));
-    geo.setAttribute("iFlag", new InstancedBufferAttribute(data, 2));
+    const data = new Float32Array(flagSeats.length * 3);
+    flagSeats.forEach(({ i, side }, k) => data.set([side, hash(i, 8), Math.floor(hash(i, 13) * FLAG_DESIGNS)], k * 3));
+    geo.setAttribute("iFlag", new InstancedBufferAttribute(data, 3));
     return geo;
   }, [flagSeats]);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  useEffect(() => () => material.dispose(), [material]);
+  useEffect(
+    () => () => {
+      material.dispose();
+      map.dispose();
+    },
+    [material, map],
+  );
 
   useEffect(() => {
     const f = flags.current;
     if (!f) return;
     const d = new Object3D();
-    const c = new Color();
-    flagSeats.forEach(({ s, i, side }, k) => {
+    flagSeats.forEach(({ s, i }, k) => {
       d.position.set(s.x, s.y + 0.5, s.z);
-      d.rotation.set(0, s.rotY + (hash(i, 12) - 0.5) * 0.8, 0);
-      d.scale.setScalar(0.95 + hash(i, 14) * 0.7);
+      d.rotation.set(0, s.rotY + (hash(i, 12) - 0.5) * 0.7, 0);
+      d.scale.setScalar(0.95 + hash(i, 14) * 0.6);
       d.updateMatrix();
       f.setMatrixAt(k, d.matrix);
-      const team = side === 0 ? colors.home : colors.away;
-      f.setColorAt(k, c.set(hash(i, 13) < 0.75 ? team[0] : "#f2f2f2"));
     });
     f.instanceMatrix.needsUpdate = true;
-    if (f.instanceColor) f.instanceColor.needsUpdate = true;
-  }, [flagSeats, colors]);
+  }, [flagSeats, material]);
 
   useFrame(({ clock }) => {
     const mat = flags.current?.material as MeshStandardMaterial | undefined;

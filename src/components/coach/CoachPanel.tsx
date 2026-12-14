@@ -57,7 +57,9 @@ export default function CoachPanel({ teamName, accent, tactics, messages, loadin
   const logEnd = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    logEnd.current?.scrollIntoView({ behavior: "smooth" });
+    // Bukan scrollIntoView: itu ikut menggeser seluruh layar laga.
+    const box = logEnd.current?.parentElement;
+    box?.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
   }, [messages.length, loading]);
 
   async function send(text: string) {
@@ -86,27 +88,41 @@ export default function CoachPanel({ teamName, accent, tactics, messages, loadin
         )}
       </div>
 
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3 text-sm">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden px-3 py-3 text-sm">
         {messages.length === 0 && (
           <p className="text-muted">Ketik {!selfTaught && <>instruksi seperti &quot;lawan mulai capek, tekan sekarang&quot; atau </>}&quot;ganti nomor 9 dengan 7&quot;.</p>
         )}
-        {messages.map((m) => (
-          <div key={m.id} className={m.from === "pelatih" ? "flex justify-end" : ""}>
-            <div className={`max-w-[90%] px-3 py-2 ${m.from === "pelatih" ? "bg-paper text-ink" : "border-l-2 bg-ink/80"}`} style={m.from === "asisten" ? { borderLeftColor: accent } : undefined}>
-              {m.text}
-              {m.changes && m.changes.length > 0 && (
-                <div className="mt-1.5 flex flex-wrap gap-1">
-                  {m.changes.map((c) => (
-                    <span key={c.key} className="bg-panel-2 px-1.5 py-0.5 text-[11px] text-muted">
-                      {TACTIC_INFO[c.key].label}: {levelOf(c.from)} → <b className="text-paper">{levelOf(c.to)}</b>
-                    </span>
-                  ))}
-                </div>
+        {messages.map((m) => {
+          const mine = m.from === "pelatih";
+          return (
+            <div key={m.id} className={`flex items-end gap-3 ${mine ? "justify-end" : ""}`}>
+              <div className={`bubble animate-bubble max-w-[82%] ${mine ? "bubble-right bg-[#ffe45c]" : "bubble-left"}`} style={{ transformOrigin: mine ? "right bottom" : "left bottom", ...(mine ? { background: "#ffe45c" } : {}) }}>
+                <span className={mine ? "font-comic text-lg leading-tight" : "font-medium leading-snug"}>{m.text}</span>
+                {m.changes && m.changes.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {m.changes.map((c) => (
+                      <span key={c.key} className="border-2 border-ink px-1.5 text-[11px] font-semibold" style={{ background: c.to > c.from ? "#c9f2c7" : "#ffd9c9" }}>
+                        {TACTIC_INFO[c.key].label}: {levelOf(c.from)} → {levelOf(c.to)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {mine && (
+                // eslint-disable-next-line @next/next/no-img-element -- potret kecil statis
+                <img src="/komik/wajah.webp" alt="" width={44} height={44} className="animate-bubble h-11 w-11 shrink-0 border-[2.5px] border-[#0b0d14]" />
               )}
             </div>
+          );
+        })}
+        {loading && (
+          <div className="bubble bubble-left animate-bubble inline-flex gap-1.5 py-3" role="status" aria-label="Asisten mengatur taktik...">
+            <span className="sr-only">Asisten mengatur taktik...</span>
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="h-2 w-2 animate-bounce rounded-full bg-ink" style={{ animationDelay: `${i * 130}ms` }} />
+            ))}
           </div>
-        ))}
-        {loading && <div className="animate-pulse text-muted">Asisten mengatur taktik...</div>}
+        )}
         <div ref={logEnd} />
       </div>
 

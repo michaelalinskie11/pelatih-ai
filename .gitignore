@@ -44,3 +44,7 @@ next-env.d.ts
 # latihan AI
 /rl/runs/
 __pycache__/
+
+# berkas antara pembuat suara
+/scripts/voice/lines.json
+/scripts/voice/ulang.json
