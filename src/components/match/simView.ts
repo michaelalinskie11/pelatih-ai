@@ -1,6 +1,7 @@
 import { DT, GOAL_HALF, HALF_LENGTH, HALF_WIDTH } from "@/sim/constants";
 import { createMatch, type MatchOptions, step, substitute } from "@/sim/match";
 import type { Foot, MatchEvent, MatchState, PlayerInput, Tactics, TeamId, Vec } from "@/sim/types";
+import { type Lane, laneOf } from "@/coach/timeout";
 import { CEREMONY, ceremonyPose, type Pose } from "./ceremony";
 import { AFTER_GOAL, type KeeperSave, ReplayRecorder, type ReplayShot } from "./replay";
 
@@ -71,9 +72,45 @@ export class SimView {
     return ceremonyPose(this.ceremony ?? CEREMONY.end, p.team === "home", mates.indexOf(p), this.kickoffAt[i] ?? p.pos);
   }
 
+  // ---------------- Catatan untuk time-out ----------------
+  /** Posisi setiap tembakan. */
+  shots: { team: TeamId; x: number; y: number }[] = [];
+  /** Detik lawan membawa bola di separuh lapangan tim ini, per jalur. */
+  danger: Record<TeamId, Record<Lane, number>> = { home: { kiri: 0, tengah: 0, kanan: 0 }, away: { kiri: 0, tengah: 0, kanan: 0 } };
+  /** Time-out yang masih boleh diminta (aturan futsal: satu per babak; di sini satu per laga). */
+  timeoutsLeft: Record<TeamId, number> = { home: 1, away: 1 };
+  /** Detik sejak time-out dimulai, atau null. Selama time-out laga membeku. */
+  timeout: number | null = null;
+  callTimeout(team: TeamId): boolean {
+    if (this.timeout !== null || this.ceremony !== null || this.playing || this.timeoutsLeft[team] < 1 || this.state.phase !== "play") return false;
+    this.timeoutsLeft[team]--;
+    this.timeout = 0;
+    return true;
+  }
+  endTimeout() {
+    this.timeout = null;
+  }
+  private noted = 0;
+  private note() {
+    const s = this.state;
+    const fresh = s.events.slice(this.noted);
+    this.noted = s.events.length;
+    for (const e of fresh) if (e.type === "shot") this.shots.push({ team: e.team, x: s.ball.pos.x, y: s.ball.pos.y });
+    const owner = s.ball.owner && s.players.find((p) => p.id === s.ball.owner);
+    if (!owner || s.phase !== "play") return;
+    // Separuh lapangan tuan rumah ada di x < 0. Jalur dari sudut pandang tim yang bertahan.
+    const defending: TeamId = owner.team === "home" ? "away" : "home";
+    if ((defending === "home") === s.ball.pos.x < 0) this.danger[defending][laneOf(defending === "home" ? s.ball.pos.y : -s.ball.pos.y)] += DT;
+  }
+
   advance(realDt: number, speed: number): MatchEvent[] {
     const dt = Math.min(realDt, 0.1);
     this.timeScale = speed > 0 ? 1 : 0;
+    if (this.timeout !== null) {
+      this.timeout += dt;
+      this.timeScale = 0;
+      return [];
+    }
     if (this.ceremony !== null) {
       // Laga belum dimulai selama upacara: simulasi tidak maju sedikit pun.
       this.ceremony += dt * (speed > 0 ? 1 : 0);
@@ -99,6 +136,7 @@ export class SimView {
         return this.takeEvents();
       }
       this.stepOnce();
+      this.note();
       this.acc -= DT;
       steps++;
     }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { levelOf, opponentStyle, TACTIC_INFO } from "@/coach/tactics";
 import { Director } from "@/coach/director";
 import { shoutFor, tacticLine } from "@/coach/shouts";
+import { adviseTimeout, type Plan, type TimeoutAdvice } from "@/coach/timeout";
 import { matchInfo, parseSubCommand, playerFromSimId } from "@/game/matchInfo";
 import { type MatchSetup, stadiumById } from "@/game/setup";
 import { orderForFormation, overall, type PlayerProfile, toPlayerInput } from "@/game/teams";
@@ -19,6 +20,8 @@ import MatchScene, { type Controls, type HudData } from "./match/MatchScene";
 import { SimView } from "./match/simView";
 import { type BallSound, StadiumAudio } from "./match/stadiumAudio";
 import SubsPanel from "./match/SubsPanel";
+import type { BoardState } from "./match/TimeoutBoard";
+import TimeoutPanel, { TIMEOUT_LENGTH } from "./match/TimeoutPanel";
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {
   const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -107,10 +110,15 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
     benchStamina: new Map<string, { stamina: number; since: number }>(),
   });
 
+  const callTimeoutRef = useRef(() => {});
+  useEffect(() => {
+    callTimeoutRef.current = callTimeout;
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)) return;
+      if (e.code === "KeyT") callTimeoutRef.current();
       if (e.code === "Space") {
         e.preventDefault();
         setControls((c) => ({ ...c, paused: !c.paused }));
@@ -292,6 +300,65 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
       log.current.lastAiSub = d.t;
       doSub("away", tired.id, sub.id);
     };
+  });
+
+  // ---------------- Time-out dengan papan taktik ----------------
+  const boardRef = useRef<BoardState>({ plan: null, findings: [] });
+  const [advice, setAdvice] = useState<TimeoutAdvice | null>(null);
+  const inTimeout = hud?.timeout != null;
+  function callTimeout() {
+    if (!view.callTimeout("home")) return;
+    const s = view.state;
+    const a = adviseTimeout({
+      t: s.t,
+      duration,
+      score: { us: s.stats.home.goals, them: s.stats.away.goals },
+      tactics: s.tactics.home,
+      opponentStyle: neural?.away ? "akademi-ai" : setup.away.styleId,
+      shotsAgainst: view.shots.filter((x) => x.team === "away"),
+      shotsFor: view.shots.filter((x) => x.team === "home"),
+      dangerTime: view.danger.home,
+      possession: { us: s.stats.home.possession, them: s.stats.away.possession },
+      steals: { us: s.stats.home.steals, them: s.stats.away.steals },
+      players: s.players.filter((p) => p.team === "home").map((p) => ({ id: p.id, name: playerFromSimId(info, p.id)?.name ?? p.name, number: p.number, role: p.role, stamina: p.stamina, x: p.pos.x, y: p.pos.y })),
+    });
+    boardRef.current = { plan: a.plans[0] ?? null, findings: a.findings };
+    setAdvice(a);
+    setShowCoach(false);
+    setShowSubs(false);
+    setShowStats(false);
+    audioRef.current?.whistle(2);
+  }
+  const hoverPlan = useCallback((p: Plan | null) => {
+    boardRef.current = { ...boardRef.current, plan: p };
+  }, []);
+  function pickPlan(p: Plan | null) {
+    boardRef.current = { ...boardRef.current, plan: p };
+    // Papan tetap tampil sebentar dengan rencana terpilih, lalu laga berlanjut.
+    setTimeout(() => {
+      view.endTimeout();
+      setAdvice(null);
+      audioRef.current?.whistle(1);
+      if (!p) return;
+      if (neural?.home) return;
+      const before = view.state.tactics.home;
+      view.setTactics("home", p.tactics);
+      pushMessage({ from: "pelatih", text: `Time-out: ${p.title}` });
+      const changes = (Object.keys(p.tactics) as (keyof typeof p.tactics)[]).filter((k) => Math.abs(p.tactics[k] - before[k]) > 0.05).map((key) => ({ key, from: before[key], to: p.tactics[key] }));
+      pushMessage({ from: "asisten", text: p.why, changes });
+      shout(p.shout);
+      stick(changes.map((c) => `${TACTIC_INFO[c.key].label} ${c.to > c.from ? "naik" : "turun"}`));
+      if (p.sub) {
+        const incoming = bestBench("home", p.sub);
+        const done = incoming && doSub("home", p.sub, incoming.id);
+        if (done) stick([`${done.in} masuk!`]);
+      }
+      log.current.instructions.push({ minute: minuteNow(), text: `Time-out: ${p.title}`, changes: changes.map((c) => `${TACTIC_INFO[c.key].label} ${levelOf(c.from)} → ${levelOf(c.to)}`).join(", ") });
+    }, 1400);
+  }
+  // Time-out habis tanpa pilihan: laga berlanjut apa adanya.
+  useEffect(() => {
+    if (hud?.timeout != null && hud.timeout > TIMEOUT_LENGTH && advice) pickPlan(null);
   });
 
   // ---------------- Asisten Pelatih ----------------
@@ -477,12 +544,14 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
           onHud={onHud}
           onBall={onBall}
           shoutRef={shoutRef}
+          boardRef={boardRef}
           looks={looks}
           stadium={stadium}
           rosterVersion={rosterVersion}
         />
       </div>
       {hud && inCeremony && <CeremonyOverlay info={info} hud={hud} stadium={stadium.name} onSkip={skipCeremony} />}
+      {inTimeout && advice && hud && <TimeoutPanel advice={advice} current={hud.tactics.home} elapsed={hud.timeout ?? 0} onHover={hoverPlan} onPick={pickPlan} />}
       {!inCeremony && (
       <Hud
         info={info}
@@ -514,12 +583,14 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
         voiceOn={voiceOn}
         setVoiceOn={setVoiceOn}
         onSkipReplay={() => view.skipReplay()}
+        onTimeout={callTimeout}
+        inTimeout={inTimeout}
       />
       )}
       {hud && showSubs && hud.phase !== "fulltime" && (
         <SubsPanel info={info} hud={hud} bench={benchList} onSub={(outId, inId) => doSub("home", outId, inId)} onClose={() => setShowSubs(false)} />
       )}
-      {hud && hud.phase !== "fulltime" && !inCeremony && (
+      {hud && hud.phase !== "fulltime" && !inCeremony && !inTimeout && (
         <aside className={`absolute inset-x-2 bottom-[4.5rem] h-[55%] md:inset-x-auto md:bottom-24 md:right-5 md:top-5 md:block md:h-auto md:w-[360px] ${showCoach && !showSubs ? "" : "hidden"}`}>
           <CoachPanel
             teamName={info.home.name}

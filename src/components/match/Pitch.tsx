@@ -16,7 +16,7 @@ import type { SimView } from "./simView";
 const f = (n: number) => n.toFixed(3);
 
 /** Jarak ke garis lapangan terdekat (meter), dipakai rumput dan lantai LED. */
-const LINES_GLSL = /* glsl */ `
+export const LINES_GLSL = /* glsl */ `
 float boxEdge(vec2 p, vec2 b) { vec2 d = abs(p) - b; return abs(length(max(d, 0.0)) + min(max(d.x, d.y), 0.0)); }
 float pitchLines(vec2 p) {
   const vec2 H = vec2(${f(HALF_LENGTH)}, ${f(HALF_WIDTH)});

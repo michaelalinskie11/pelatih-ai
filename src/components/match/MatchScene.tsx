@@ -20,6 +20,7 @@ import Pitch from "./Pitch";
 import Stadium from "./Stadium";
 import type { ReplayState, SimView } from "./simView";
 import Replies from "./Replies";
+import TimeoutBoard, { type BoardState } from "./TimeoutBoard";
 import type { BallSound } from "./stadiumAudio";
 
 export type CameraMode = "tv" | "pelatih" | "atas" | "bebas";
@@ -50,6 +51,9 @@ export interface HudData {
   best: Standout | null;
   /** Detik upacara masuk lapangan, atau null jika laga sudah berjalan. */
   ceremony: number | null;
+  /** Detik time-out berjalan (null = tidak), dan sisa jatah time-out tuan rumah. */
+  timeout: number | null;
+  timeoutsLeft: number;
   /** Pemain di lapangan saat ini (untuk panel pergantian pemain). */
   onField: { id: string; team: TeamId; name: string; number: number; role: Role; stamina: number }[];
 }
@@ -60,6 +64,8 @@ function snapshot(view: SimView): HudData {
     onField: s.players.map((p) => ({ id: p.id, team: p.team, name: p.name, number: p.number, role: p.role, stamina: p.stamina })),
     t: s.t,
     ceremony: view.ceremony,
+    timeout: view.timeout,
+    timeoutsLeft: view.timeoutsLeft.home,
     phase: s.phase,
     replay: view.replay,
     score: { home: s.stats.home.goals, away: s.stats.away.goals },
@@ -140,7 +146,7 @@ function SimRunner({
     const replay = viewRef.current.replay;
     const cut = replay !== lastReplay.current; // transisi harus tampil tepat waktu
     lastReplay.current = replay;
-    if (cut || timer.current > 0.2 || before !== after || fresh.some((e) => e.type !== "pass")) {
+    if (cut || timer.current > (viewRef.current.timeout !== null ? 0.5 : 0.2) || before !== after || fresh.some((e) => e.type !== "pass")) {
       timer.current = 0;
       onHud(snapshot(viewRef.current));
     }
@@ -214,6 +220,21 @@ function CameraController({
     const mode = controlsRef.current.camera;
     const view = viewRef.current;
     const r = replayCam.current;
+    if (view.timeout !== null) {
+      // Papan taktik: kamera naik tinggi dan berputar pelan di atas lapangan.
+      const a = Math.sin(view.timeout * 0.18) * 0.22;
+      const k = Math.min(1, dt * 2.2);
+      const board = cam.current;
+      board.pos.lerp(new Vector3(Math.sin(a) * 26 - 4, 27, Math.cos(a) * 21), k);
+      board.look.lerp(new Vector3(-3.5, 0, 1.2), k);
+      camera.position.copy(board.pos);
+      camera.lookAt(board.look);
+      if (camera instanceof PerspectiveCamera && camera.fov !== 42) {
+        camera.fov = 42;
+        camera.updateProjectionMatrix();
+      }
+      return;
+    }
     if (view.ceremony !== null) {
       const shot = ceremonyCamera(view.ceremony, size.width < size.height);
       camera.position.set(...shot.pos);
@@ -340,13 +361,14 @@ interface Props {
   onBall: (kind: BallSound, power: number) => void;
   /** Waktu (performance.now) instruksi terakhir: pelatih berteriak dan pemain menyahut. */
   shoutRef: RefObject<number>;
+  boardRef: RefObject<BoardState>;
   looks: Record<TeamId, TeamLook>;
   stadium: StadiumPreset;
   /** Berubah setiap ada pergantian pemain, agar daftar pemain di scene diperbarui. */
   rosterVersion: number;
 }
 
-function MatchScene({ view, controlsRef, onHud, onBall, shoutRef, looks, stadium }: Props) {
+function MatchScene({ view, controlsRef, onHud, onBall, shoutRef, boardRef, looks, stadium }: Props) {
   const viewRef = useRef(view);
   const fanColors = useMemo(
     () => ({ home: [looks.home.shirt, looks.home.shorts] as [string, string], away: [looks.away.shirt, looks.away.shorts] as [string, string] }),
@@ -409,6 +431,7 @@ function MatchScene({ view, controlsRef, onHud, onBall, shoutRef, looks, stadium
       <Ball3D viewRef={viewRef} controlsRef={controlsRef} />
       <BallMarker viewRef={viewRef} colors={ballColors} />
       <Replies viewRef={viewRef} shoutRef={shoutRef} />
+      <TimeoutBoard viewRef={viewRef} boardRef={boardRef} colors={ballColors} />
 
       <CameraController viewRef={viewRef} controlsRef={controlsRef} cheerRef={cheerRef} />
       <FreeCamera viewRef={viewRef} controlsRef={controlsRef} />

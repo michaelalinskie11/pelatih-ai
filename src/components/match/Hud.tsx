@@ -205,6 +205,8 @@ interface Props {
   voiceOn: boolean;
   setVoiceOn: (v: boolean) => void;
   onSkipReplay: () => void;
+  onTimeout: () => void;
+  inTimeout: boolean;
 }
 
 export default function Hud(props: Props) {
@@ -265,7 +267,7 @@ export default function Hud(props: Props) {
       {props.showStats && hud.phase !== "fulltime" && <StatsPanel info={info} hud={hud} />}
 
       {/* Bilah kontrol */}
-      {hud.phase !== "fulltime" && (
+      {hud.phase !== "fulltime" && !props.inTimeout && (
         <div className="absolute inset-x-0 bottom-3 flex overflow-x-auto px-2 md:bottom-5">
           <div className="mx-auto flex shrink-0 items-stretch whitespace-nowrap glass divide-x divide-white/10">
             <button onClick={() => setControls({ ...controls, paused: !controls.paused })} className={`${btn} w-24 ${controls.paused ? on : off}`}>
@@ -288,6 +290,14 @@ export default function Hud(props: Props) {
                 </button>
               ))}
             </div>
+            <button
+              onClick={props.onTimeout}
+              disabled={hud.timeoutsLeft < 1 || hud.phase !== "play" || hud.replay !== "off"}
+              title={hud.timeoutsLeft < 1 ? "Jatah time-out sudah dipakai" : "Hentikan laga 60 detik dan buka papan taktik (tombol T)"}
+              className={`${btn} text-[#3fe8ff] hover:bg-[#3fe8ff]/15 disabled:cursor-not-allowed disabled:opacity-35`}
+            >
+              Time-out
+            </button>
             <button onClick={() => props.setShowSubs(!props.showSubs)} className={`${btn} ${props.showSubs ? on : off}`}>
               Ganti pemain
             </button>
