@@ -48,16 +48,26 @@ export class StadiumAudio {
     };
     this.crowdBus = bus(1, this.master);
     this.ballBus = bus(MIX.ball, this.master);
-    // Bilik siaran: frekuensi rendah dibuang dan volumenya diratakan, seperti mikrofon siaran.
+    // Bilik siaran: dengung di bawah 70 Hz dibuang, suara dada dihangatkan, desis tajam diredam,
+    // lalu volumenya diratakan dengan lembut. (Versi pertama membuang terlalu banyak suara rendah: cempreng.)
     const level = ctx.createDynamicsCompressor();
-    level.threshold.value = -22;
-    level.ratio.value = 4;
+    level.threshold.value = -20;
+    level.ratio.value = 3;
     level.connect(this.master);
-    const thin = ctx.createBiquadFilter();
-    thin.type = "highpass";
-    thin.frequency.value = 130;
-    thin.connect(level);
-    this.booth = bus(MIX.booth, thin);
+    const eq = (type: BiquadFilterType, freq: number, gain = 0, q = 0.7) => {
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      f.gain.value = gain;
+      f.Q.value = q;
+      return f;
+    };
+    const rumble = eq("highpass", 70);
+    const warm = eq("lowshelf", 200, 4);
+    const nasal = eq("peaking", 2600, -3, 1.1);
+    const hiss = eq("highshelf", 5200, -6);
+    rumble.connect(warm).connect(nasal).connect(hiss).connect(level);
+    this.booth = bus(MIX.booth * 1.1, rumble);
     // Pinggir lapangan: sedikit di kiri, dengan gema pendek stadion.
     const pan = ctx.createStereoPanner();
     pan.pan.value = -0.35;

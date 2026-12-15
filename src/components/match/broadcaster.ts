@@ -9,6 +9,11 @@ type Index = Record<string, [pack: string, start: number, length: number]>;
 const DIR = "/suara/";
 /** Jeda antar-kalimat dalam satu rangkaian (detik). */
 const BREATH = 0.12;
+/**
+ * Komentator diputar sedikit lebih lambat: tempo lebih tenang dan nadanya sedikit lebih berat.
+ * (Masukan pengguna: versi pertama terlalu cepat dan cempreng.) Teriakan pelatih tetap apa adanya.
+ */
+const BOOTH_RATE = 0.92;
 
 export class Broadcaster {
   private index: Index = {};
@@ -79,18 +84,19 @@ export class Broadcaster {
     return clip.length;
   }
 
-  private node(id: string) {
+  private node(id: string, rate = 1) {
     const entry = this.index[id];
     const buffer = entry && this.packs.get(entry[0]);
     if (!buffer) return null;
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
-    return { source, length: entry[2], start: () => source.start(this.ctx.currentTime + BREATH, entry[1], entry[2]) };
+    source.playbackRate.value = rate;
+    return { source, length: entry[2] / rate, start: () => source.start(this.ctx.currentTime + BREATH, entry[1], entry[2]) };
   }
 
   private advance(priority: Priority): void {
     const id = this.queue.shift();
-    const clip = id ? this.node(id) : null;
+    const clip = id ? this.node(id, BOOTH_RATE) : null;
     if (!clip) {
       if (this.queue.length) return this.advance(priority);
       if (this.current) this.lastEnd = this.ctx.currentTime;

@@ -13,6 +13,7 @@ import type { StadiumPreset } from "@/game/setup";
 import { guessQuality, pixelRatio, type Quality } from "@/lib/device";
 import { BALL_RADIUS, HALF_LENGTH, HALF_WIDTH } from "@/sim/constants";
 import type { MatchEvent, MatchState, Role, TeamId } from "@/sim/types";
+import { CEREMONY, ceremonyCamera } from "./ceremony";
 import Effects from "./Effects";
 import MatchPlayer, { type TeamLook } from "./MatchPlayer";
 import Pitch from "./Pitch";
@@ -47,6 +48,8 @@ export interface HudData {
   parry: { t: number; player: string; team: TeamId } | null;
   /** Pemain terbaik, baru ada setelah peluit akhir. */
   best: Standout | null;
+  /** Detik upacara masuk lapangan, atau null jika laga sudah berjalan. */
+  ceremony: number | null;
   /** Pemain di lapangan saat ini (untuk panel pergantian pemain). */
   onField: { id: string; team: TeamId; name: string; number: number; role: Role; stamina: number }[];
 }
@@ -56,6 +59,7 @@ function snapshot(view: SimView): HudData {
   return {
     onField: s.players.map((p) => ({ id: p.id, team: p.team, name: p.name, number: p.number, role: p.role, stamina: p.stamina })),
     t: s.t,
+    ceremony: view.ceremony,
     phase: s.phase,
     replay: view.replay,
     score: { home: s.stats.home.goals, away: s.stats.away.goals },
@@ -92,7 +96,15 @@ function SimRunner({
     const c = controlsRef.current;
     // Selebrasi gol selalu diputar kecepatan normal, meski laga sedang dipercepat.
     const speed = viewRef.current.state.phase === "goal" ? 1 : c.speed;
-    const fresh = viewRef.current.advance(dt, c.paused ? 0 : speed);
+    const before = viewRef.current.ceremony;
+    const fresh = viewRef.current.advance(dt, c.paused ? 0 : before !== null ? 1 : speed);
+    const after = viewRef.current.ceremony;
+    // Saat pemain bubar dari barisan: kembang api dan tribun bergemuruh.
+    if (before !== null && before < CEREMONY.lineup && (after === null || after >= CEREMONY.lineup)) {
+      cheerRef.current.show = (cheerRef.current.show ?? 0) + 1;
+      // Di bawah ambang papan LED "GOOOL": tribun bergemuruh tanpa merayakan gol.
+      cheerRef.current.home = cheerRef.current.away = 0.28;
+    }
     const cheer = cheerRef.current;
     for (const e of fresh) {
       if (e.type === "goal") {
@@ -128,7 +140,7 @@ function SimRunner({
     const replay = viewRef.current.replay;
     const cut = replay !== lastReplay.current; // transisi harus tampil tepat waktu
     lastReplay.current = replay;
-    if (cut || timer.current > 0.2 || fresh.some((e) => e.type !== "pass")) {
+    if (cut || timer.current > 0.2 || before !== after || fresh.some((e) => e.type !== "pass")) {
       timer.current = 0;
       onHud(snapshot(viewRef.current));
     }
@@ -202,6 +214,19 @@ function CameraController({
     const mode = controlsRef.current.camera;
     const view = viewRef.current;
     const r = replayCam.current;
+    if (view.ceremony !== null) {
+      const shot = ceremonyCamera(view.ceremony, size.width < size.height);
+      camera.position.set(...shot.pos);
+      camera.lookAt(...shot.look);
+      if (camera instanceof PerspectiveCamera) {
+        camera.fov = shot.fov;
+        camera.updateProjectionMatrix();
+      }
+      // Kamera TV melanjutkan dari bidikan terakhir upacara tanpa melompat.
+      cam.current.pos.set(...shot.pos);
+      cam.current.look.set(...shot.look);
+      return;
+    }
     if (view.replay === "on") {
       const b = view.ballPos();
       const side = view.replaySide;

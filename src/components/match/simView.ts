@@ -1,6 +1,7 @@
 import { DT, GOAL_HALF, HALF_LENGTH, HALF_WIDTH } from "@/sim/constants";
 import { createMatch, type MatchOptions, step, substitute } from "@/sim/match";
 import type { Foot, MatchEvent, MatchState, PlayerInput, Tactics, TeamId, Vec } from "@/sim/types";
+import { CEREMONY, ceremonyPose, type Pose } from "./ceremony";
 import { AFTER_GOAL, type KeeperSave, ReplayRecorder, type ReplayShot } from "./replay";
 
 /** "wipe" = transisi sesaat sebelum tayangan ulang dimulai. */
@@ -53,9 +54,32 @@ export class SimView {
   }
 
   /** Majukan simulasi sesuai waktu nyata yang berlalu. Mengembalikan event baru. */
+  // ---------------- Upacara masuk lapangan ----------------
+  /** Detik upacara yang sudah berjalan, atau null jika tidak ada / sudah selesai. */
+  ceremony: number | null = null;
+  private kickoffAt: Vec[] = [];
+  startCeremony() {
+    this.ceremony = 0;
+    this.kickoffAt = this.state.players.map((p) => ({ ...p.pos }));
+  }
+  skipCeremony() {
+    if (this.ceremony !== null) this.ceremony = CEREMONY.end;
+  }
+  private poseOf(i: number): Pose {
+    const p = this.state.players[i];
+    const mates = this.state.players.filter((q) => q.team === p.team);
+    return ceremonyPose(this.ceremony ?? CEREMONY.end, p.team === "home", mates.indexOf(p), this.kickoffAt[i] ?? p.pos);
+  }
+
   advance(realDt: number, speed: number): MatchEvent[] {
     const dt = Math.min(realDt, 0.1);
     this.timeScale = speed > 0 ? 1 : 0;
+    if (this.ceremony !== null) {
+      // Laga belum dimulai selama upacara: simulasi tidak maju sedikit pun.
+      this.ceremony += dt * (speed > 0 ? 1 : 0);
+      if (this.ceremony >= CEREMONY.end) this.ceremony = null;
+      return [];
+    }
     if (this.playing) {
       // Tayangan ulang: simulasi diam, hanya rekaman yang berjalan.
       if (speed > 0) {
@@ -129,6 +153,7 @@ export class SimView {
   }
   /** Arah hadap kiper: selama menyelamatkan gawang ia tetap menghadap lapangan. */
   keeperFacing(i: number): number {
+    if (this.ceremony !== null) return this.poseOf(i).facing;
     return this.saveOf(i).since < 1.2 ? (this.playerPos(i).x > 0 ? Math.PI : 0) : this.playerFacing(i);
   }
   /** Tempat bola saat dipegang kiper: di ujung tangannya selama terbang, lalu di depan dada. */
@@ -219,6 +244,7 @@ export class SimView {
   }
 
   playerPos(i: number): Vec {
+    if (this.ceremony !== null) return this.poseOf(i).pos;
     if (this.playing) return this.recorder.playerPos(i);
     const p = this.state.players[i];
     if (this.state.phase !== "goal") return this.lerpAt(i * 2, p.pos);
@@ -231,6 +257,7 @@ export class SimView {
     };
   }
   playerSpeed(i: number): number {
+    if (this.ceremony !== null) return this.poseOf(i).speed;
     if (this.playing) return this.recorder.playerSpeed(i);
     if (this.state.phase === "fulltime") return 0;
     const v = this.state.players[i].vel;
@@ -238,6 +265,7 @@ export class SimView {
     return this.state.phase === "goal" ? speed * Math.exp(-this.goalElapsed / COAST) : speed;
   }
   playerFacing(i: number): number {
+    if (this.ceremony !== null) return this.poseOf(i).facing;
     return this.playing ? this.recorder.playerFacing(i) : this.state.players[i].facing;
   }
   ballPos(): Vec {

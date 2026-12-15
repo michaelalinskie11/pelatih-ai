@@ -51,7 +51,10 @@ if len(sys.argv) > 1:
         rms = librosa.feature.rms(y=a)[0]
         n = min(len(f0), len(rms))
         v = f0[:n][rms[:n] > rms.max() * 0.2]
-        print(f"{f.stem:10} {len(a) / 16000:5.1f} dtk | nada {np.median(v):4.0f} Hz (naik-turun {np.percentile(v, 90) - np.percentile(v, 10):3.0f}) | {text}")
+        # Ketajaman: titik berat spektrum (makin tinggi makin cempreng). Tempo: huruf naskah per detik bicara.
+        sharp = float(np.median(librosa.feature.spectral_centroid(y=a, sr=16000)[0][rms > rms.max() * 0.2]))
+        talk = (rms > rms.max() * 0.08).sum() * 512 / 16000
+        print(f"{f.stem:10} nada {np.median(v):4.0f} Hz | tajam {sharp:5.0f} | tempo {len(re.sub('[^a-z]', '', text.lower())) / max(talk, 0.1):4.1f} huruf/dtk | {text[:70]}")
     sys.exit()
 
 # Nilai terbaik tiap baris disimpan; rekaman baru (.new.wav) hanya dipakai jika lebih baik.

@@ -20,17 +20,31 @@ HERE = pathlib.Path(__file__).parent
 OUT = pathlib.Path.home() / "suara-out"
 OUT.mkdir(exist_ok=True)
 
+# Beberapa deskripsi per pembicara; calon terbaik dipilih dengan check.py suara (nada, tempo, ketajaman).
+# Masukan pengguna: versi pertama terlalu cepat dan cempreng, jadi semua calon diminta bersuara berat dan bertempo sedang.
 VOICES = {
-    "utama": ("An Indonesian man in his thirties, professional football TV commentator, energetic warm baritone, clear diction, fast and excited", "Halo pemirsa, selamat datang kembali! Bola digiring ke depan, melewati satu pemain, dua pemain, ini peluang emas!"),
-    "analis": ("An Indonesian man in his fifties, relaxed friendly football pundit, deep slightly raspy voice, amused and playful tone", "Nah, ini yang saya suka, Bung. Mainnya santai, tapi begitu ada ruang, langsung masuk. Pintar sekali."),
-    "pelatih": ("An Indonesian man in his forties, football coach shouting loudly from the touchline, powerful commanding voice, urgent", "Ayo, maju! Maju semuanya! Jangan melamun! Lihat kiri, lihat kanan! Cepat!"),
+    "utama": (
+        [
+            "An Indonesian man in his forties, seasoned football TV commentator, deep warm baritone voice, rich and full, clear articulate diction, moderate steady pace",
+            "A mature Indonesian male sports broadcaster, low resonant chesty voice, smooth and warm, speaks clearly and not too fast, enthusiastic but controlled",
+            "An Indonesian radio football commentator in his fifties, deep bass-baritone, velvety warm tone, measured pace, every word clearly pronounced",
+        ],
+        "Halo pemirsa, selamat datang kembali! Bola digiring ke depan, melewati satu pemain, dua pemain, ini peluang emas!",
+    ),
+    "analis": (
+        [
+            "An Indonesian man in his fifties, relaxed friendly football pundit, deep slightly raspy voice, amused and playful tone, unhurried pace",
+            "An older Indonesian football analyst, low warm gravelly voice, calm and witty, speaks slowly and clearly",
+        ],
+        "Nah, ini yang saya suka, Bung. Mainnya santai, tapi begitu ada ruang, langsung masuk. Pintar sekali.",
+    ),
 }
 STYLE = {
-    ("utama", "tenang"): "calm, conversational commentary",
-    ("utama", "seru"): "excited, fast, energetic",
-    ("utama", "gol"): "shouting with joy, extremely excited goal call",
+    ("utama", "tenang"): "calm, warm, conversational, unhurried",
+    ("utama", "seru"): "excited but clearly articulated, moderate pace",
+    ("utama", "gol"): "joyful goal call, loud and excited, words still clear",
     ("analis", "tenang"): "relaxed, amused",
-    ("analis", "seru"): "laughing, excited",
+    ("analis", "seru"): "laughing, excited, unhurried",
     ("pelatih", "seru"): "shouting firmly",
     ("pelatih", "gol"): "shouting very loudly, urgent",
 }
@@ -45,7 +59,8 @@ def trim(wav, sr):
         wav = wav[max(0, loud[0] - int(0.03 * sr)) : loud[-1] + int(0.12 * sr)]
     env = np.sqrt(np.convolve(wav**2, np.ones(4800) / 4800, "same"))
     wav = wav * (0.14 / max(1e-4, float(np.percentile(env, 85))))
-    wav = np.tanh(wav * 1.1) / 1.1
+    # Tanpa pemotongan puncak: versi pertama memakainya dan suaranya jadi tajam.
+    wav = np.clip(wav, -0.98, 0.98)
     k = int(0.012 * sr)
     wav[:k] *= np.linspace(0, 1, k)
     wav[-k:] *= np.linspace(1, 0, k)
@@ -57,12 +72,15 @@ def main():
     engine = load_engine()
     sr = engine.tts_model.sample_rate
     if mode == "suara":
-        for who, (desc, text) in VOICES.items():
-            for seed in range(5):
-                torch.manual_seed(100 + seed)
-                wav = engine.generate(text=f"({desc}){text}", cfg_value=2.0, inference_timesteps=12)
-                sf.write(OUT / f"_{who}{seed}.wav", trim(wav, sr), sr)
-                print(who, seed, f"{len(wav) / sr:.1f} detik", flush=True)
+        for f in OUT.glob("_*.wav"):
+            f.unlink()
+        for who, (descs, text) in VOICES.items():
+            for d, desc in enumerate(descs):
+                for seed in range(3):
+                    torch.manual_seed(200 + seed)
+                    wav = engine.generate(text=f"({desc}){text}", cfg_value=2.0, inference_timesteps=12)
+                    sf.write(OUT / f"_{who}{d}{seed}.wav", trim(wav, sr), sr)
+                    print(who, d, seed, f"{len(wav) / sr:.1f} detik", flush=True)
         return
     lines = json.loads((HERE / "lines.json").read_text())
     only = set(json.loads(pathlib.Path(sys.argv[2]).read_text())) if len(sys.argv) > 2 else None

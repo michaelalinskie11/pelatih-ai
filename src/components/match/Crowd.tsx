@@ -30,6 +30,8 @@ export interface Cheer {
   away: number;
   /** Jumlah gol tiap tim, untuk memicu konfeti & kembang api sekali per gol. */
   goals: { home: number; away: number };
+  /** Naik satu setiap kali kembang api pertunjukan dinyalakan (upacara masuk lapangan). */
+  show?: number;
 }
 
 export interface Seat {
@@ -270,7 +272,7 @@ interface CelebrationProps {
 export function Celebration({ seats, colors, cheerRef, fireworks }: CelebrationProps) {
   const confetti = useRef<InstancedMesh>(null);
   const sparks = useRef<Points>(null);
-  const state = useRef<{ conf: Particles; spark: Particles; prev: { home: number; away: number }; bursts: { t: number; side: 0 | 1 }[]; time: number } | null>(null);
+  const state = useRef<{ conf: Particles; spark: Particles; prev: { home: number; away: number }; show: number; bursts: { t: number; side: 0 | 1 }[]; time: number } | null>(null);
 
   const sparkBuffers = useMemo(() => ({ pos: new Float32Array(SPARKS * 3).fill(-100), col: new Float32Array(SPARKS * 3) }), []);
 
@@ -279,7 +281,7 @@ export function Celebration({ seats, colors, cheerRef, fireworks }: CelebrationP
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     if (!state.current) {
-      state.current = { conf: makeParticles(CONFETTI), spark: makeParticles(SPARKS), prev: { home: 0, away: 0 }, bursts: [], time: 0 };
+      state.current = { conf: makeParticles(CONFETTI), spark: makeParticles(SPARKS), prev: { home: 0, away: 0 }, show: 0, bursts: [], time: 0 };
     }
     const st = state.current;
     st.time += dt;
@@ -293,6 +295,10 @@ export function Celebration({ seats, colors, cheerRef, fireworks }: CelebrationP
       if (cheer.goals[key] > st.prev[key]) launch(side as 0 | 1);
       st.prev[key] = cheer.goals[key];
     });
+    if ((cheer.show ?? 0) > st.show) {
+      st.show = cheer.show ?? 0;
+      if (fireworks) for (let k = 0; k < 10; k++) st.bursts.push({ t: st.time + k * 0.32 + Math.random() * 0.15, side: (k % 2) as 0 | 1 });
+    }
 
     function launch(side: 0 | 1) {
       const pool = sideSeats[side];

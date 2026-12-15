@@ -81,6 +81,35 @@ function goalTexture(name: string, bg: string) {
 }
 
 const LED = 1.5;
+/** Setengah lebar celah terowongan pemain di papan seberang. */
+const TUNNEL_HALF = 1.25;
+
+/** Terowongan pemain di bawah tribun seberang, dengan bingkai LED. */
+function Tunnel({ neon }: { neon: [string, string] }) {
+  const z = -(HALF_WIDTH + 2.15);
+  const frame = (x: number, y: number, w: number, h: number, c: string) => (
+    <mesh position={[x, y, z + 1.02]}>
+      <boxGeometry args={[w, h, 0.08]} />
+      <meshBasicMaterial color={new Color(c).multiplyScalar(3)} toneMapped={false} />
+    </mesh>
+  );
+  return (
+    <group>
+      <mesh position={[0, 1.5, z]}>
+        <boxGeometry args={[3.2, 3, 2]} />
+        <meshStandardMaterial color="#0d121c" metalness={0.5} roughness={0.5} />
+      </mesh>
+      <mesh position={[0, 1.25, z + 1.005]}>
+        <planeGeometry args={[2.4, 2.5]} />
+        <meshBasicMaterial color="#020306" />
+      </mesh>
+      {frame(-1.25, 1.27, 0.1, 2.55, neon[0])}
+      {frame(1.25, 1.27, 0.1, 2.55, neon[1])}
+      {frame(0, 2.55, 2.6, 0.1, "#ffffff")}
+    </group>
+  );
+}
+
 
 /** Semua papan LED berbagi dua material: searah dan berlawanan arah. */
 function Boards({ cheerRef, colors, teams, arena }: { cheerRef: RefObject<Cheer>; colors: FanColors; teams: [string?, string?]; arena: boolean }) {
@@ -115,7 +144,8 @@ function Boards({ cheerRef, colors, teams, arena }: { cheerRef: RefObject<Cheer>
   const endX = HALF_LENGTH + BOARD_GAP;
   const endLen = HALF_WIDTH - GOAL_HALF;
   const boards: [number, number, number, number][] = [
-    [0, -sideZ, HALF_LENGTH * 2 + 0.6, 0],
+    // Papan seberang dibelah untuk terowongan pemain.
+    ...([-1, 1] as const).map((k): [number, number, number, number] => [k * (TUNNEL_HALF + (HALF_LENGTH + 0.3 - TUNNEL_HALF) / 2), -sideZ, HALF_LENGTH + 0.3 - TUNNEL_HALF, 0]),
     [0, sideZ, HALF_LENGTH * 2 + 0.6, Math.PI],
     ...([1, -1] as const).flatMap((s) => ([1, -1] as const).map((h): [number, number, number, number] => [s * endX, h * (GOAL_HALF + endLen / 2), endLen, s === 1 ? -Math.PI / 2 : Math.PI / 2])),
   ];
@@ -559,6 +589,7 @@ export default function Stadium({ cheerRef, viewRef, preset, colors, crests, qua
             <meshBasicMaterial color={new Color(preset.neon[0]).multiplyScalar(2)} side={DoubleSide} toneMapped={false} />
           </mesh>
           <Roof neon={preset.neon} />
+          <Tunnel neon={preset.neon} />
           <CameraStand preset={preset} colors={colors} cheerRef={cheerRef} quality={quality} />
           {quality > 0 && <Beams neon={preset.neon} cheerRef={cheerRef} />}
           <BigScreen viewRef={viewRef} cheerRef={cheerRef} teams={crests} colors={colors} neon={preset.neon} />
@@ -566,6 +597,7 @@ export default function Stadium({ cheerRef, viewRef, preset, colors, crests, qua
       )}
       {!arena && <StringLights color={preset.neon[0]} />}
       {!arena && <Village />}
+      {!arena && <Tunnel neon={preset.neon} />}
       <Fans seats={seats} colors={colors} cheerRef={cheerRef} brightness={preset.crowdLight} light={quality < 2} />
       <Flags seats={near} colors={colors} teams={crests} cheerRef={cheerRef} />
       <Celebration seats={near} colors={colors} cheerRef={cheerRef} fireworks={preset.floor !== "kaca"} />

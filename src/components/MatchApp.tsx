@@ -12,6 +12,7 @@ import type { TeamId } from "@/sim/types";
 import CoachPanel, { type CoachMessage } from "./coach/CoachPanel";
 import { Broadcaster } from "./match/broadcaster";
 import ComicShout, { type ComicMoment } from "./match/ComicShout";
+import CeremonyOverlay, { ceremonyWanted, rememberSkip } from "./match/CeremonyOverlay";
 import FirstMatchGuide, { useFirstMatchGuide } from "./match/FirstMatchGuide";
 import Hud from "./match/Hud";
 import MatchScene, { type Controls, type HudData } from "./match/MatchScene";
@@ -62,17 +63,21 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
       const starters = setup[side].starters.map((id) => team.squad.find((p) => p.id === id)!).filter(Boolean);
       return orderForFormation(starters).map(toPlayerInput);
     };
-    return new SimView((seed * 7919 + round * 104729) >>> 0, {
+    const v = new SimView((seed * 7919 + round * 104729) >>> 0, {
       duration,
       tactics: { away: style.tactics },
       lineups: { home: lineup("home"), away: lineup("away") },
       neural,
     });
+    // Upacara masuk lapangan hanya sebelum laga pertama, dan bisa dimatikan pemain.
+    if (round === 0 && ceremonyWanted()) v.startCeremony();
+    return v;
   }, [info, setup, seed, round, duration, style, neural]);
 
   const [guideOpen, closeGuide] = useFirstMatchGuide();
-  const [controls, setControls] = useState<Controls>({ paused: guideOpen, speed: 1, camera: "tv" });
+  const [controls, setControls] = useState<Controls>({ paused: false, speed: 1, camera: "tv" });
   const [hud, setHud] = useState<HudData | null>(null);
+  const inCeremony = hud?.ceremony != null;
   const [showStats, setShowStats] = useState(false);
   const [showSubs, setShowSubs] = useState(false);
   // Hanya berpengaruh di layar kecil: panel asisten dibuka-tutup agar tidak menutupi laga.
@@ -124,7 +129,6 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
     audioRef.current = audio;
     heard.current = { goals: 0, shots: 0, fulltime: false };
     audio.start();
-    audio.whistle(1, true); // peluit sepak mula
     return () => {
       audio.stop();
       audioRef.current = null;
@@ -133,6 +137,24 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
   useEffect(() => {
     audioRef.current?.setMuted(!sound);
   }, [sound]);
+  // Peluit sepak mula begitu laga benar-benar dimulai (setelah upacara, jika ada).
+  const whistled = useRef(-1);
+  useEffect(() => {
+    if (!hud || hud.ceremony != null || whistled.current === round) return;
+    whistled.current = round;
+    audioRef.current?.whistle(1, true);
+  }, [hud, round]);
+  // Panduan laga pertama muncul setelah upacara, dan laga dijeda selama dibaca.
+  useEffect(() => {
+    if (guideOpen && hud && hud.ceremony == null && !controlsRef.current.paused) setControls((c) => ({ ...c, paused: true }));
+  }, [guideOpen, hud]);
+  const skipCeremony = useCallback(
+    (always: boolean) => {
+      if (always) rememberSkip();
+      view.skipCeremony();
+    },
+    [view],
+  );
   useEffect(() => {
     const audio = audioRef.current;
     if (!hud || !audio) return;
@@ -460,6 +482,8 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
           rosterVersion={rosterVersion}
         />
       </div>
+      {hud && inCeremony && <CeremonyOverlay info={info} hud={hud} stadium={stadium.name} onSkip={skipCeremony} />}
+      {!inCeremony && (
       <Hud
         info={info}
         hud={hud}
@@ -491,10 +515,11 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
         setVoiceOn={setVoiceOn}
         onSkipReplay={() => view.skipReplay()}
       />
+      )}
       {hud && showSubs && hud.phase !== "fulltime" && (
         <SubsPanel info={info} hud={hud} bench={benchList} onSub={(outId, inId) => doSub("home", outId, inId)} onClose={() => setShowSubs(false)} />
       )}
-      {hud && hud.phase !== "fulltime" && (
+      {hud && hud.phase !== "fulltime" && !inCeremony && (
         <aside className={`absolute inset-x-2 bottom-[4.5rem] h-[55%] md:inset-x-auto md:bottom-24 md:right-5 md:top-5 md:block md:h-auto md:w-[360px] ${showCoach && !showSubs ? "" : "hidden"}`}>
           <CoachPanel
             teamName={info.home.name}
@@ -510,7 +535,7 @@ export default function MatchApp({ setup, seed, onExit, onFinish, neural }: Prop
         </aside>
       )}
       {comic && hud && hud.phase !== "fulltime" && hud.replay !== "on" && <ComicShout moment={comic} accent={info.home.shirt} onDone={hideComic} />}
-      {guideOpen && (
+      {guideOpen && hud && !inCeremony && (
         <FirstMatchGuide
           onClose={() => {
             closeGuide();

@@ -94,13 +94,13 @@ function TechnicalArea({ neon, bench }: { neon: [string, string]; bench: number 
   return (
     <group>
       {([-1, 1] as const).map((s, i) => (
-        <group key={s} position={[s * 4.6, 0, 0]}>
+        <group key={s} position={[s * 4.95, 0, 0]}>
           <mesh position={[0, 0.15, z]} receiveShadow>
-            <boxGeometry args={[7.6, 0.3, 1.9]} />
+            <boxGeometry args={[6.4, 0.3, 1.9]} />
             <meshStandardMaterial color="#10151f" roughness={0.45} metalness={0.4} />
           </mesh>
           <mesh position={[0, 0.305, z + 0.93]}>
-            <boxGeometry args={[7.6, 0.02, 0.05]} />
+            <boxGeometry args={[6.4, 0.02, 0.05]} />
             <meshBasicMaterial color={new Color(neon[i]).multiplyScalar(3)} toneMapped={false} />
           </mesh>
           {/* Bangku berlapis */}
