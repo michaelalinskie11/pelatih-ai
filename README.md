@@ -65,6 +65,7 @@ Taktikmu tetap menentukan. Melawan otak 5 menit, tim yang bermain serba sedang h
 - **Kiper** membaca arah tembakan, melompat ke sisi yang benar, dan tangannya mengejar posisi bola yang sebenarnya (inverse kinematics sederhana). Hasil tangkapannya tetap ditentukan simulasi, jadi tampilan tidak mengubah jalannya laga.
 - **Instruksi bergaya komik**: pelatih muncul di panel bertinta dan berteriak, para pemain menyahut, lalu analis mengomentari taktik yang baru diterapkan.
 - **Time-out futsal** (sekali per laga, tombol T): laga membeku dan lapangan berubah menjadi papan taktik hologram. Asisten menunjukkan dari jalur mana lawan paling sering masuk, lalu menawarkan tiga rencana lengkap dengan panah pergerakan. Analisisnya dihitung kode dari catatan laga, bukan dikarang AI.
+- **Konferensi pers setelah laga**: tiga wartawan dari media parodi bertanya tentang hal yang benar-benar terjadi, misalnya skor, time-out atau instruksimu, dan pemain terbaik. Jawabanmu, termasuk yang kamu ketik sendiri, dikutip di koran liga keesokan harinya.
 - **Upacara masuk lapangan**: kamera drone, pemain keluar dari terowongan, perkenalan susunan pemain, lalu kembang api. Bisa dilewati, atau dimatikan untuk seterusnya.
 - **Grafis menyesuaikan perangkat.** Ada tiga tingkat, dan turun otomatis jika gambar tersendat. Di GPU bawaan Intel UHD, tingkat sedang berjalan 37 fps dan tingkat ringan 67 fps.
 
@@ -72,9 +73,9 @@ Taktikmu tetap menentukan. Melawan otak 5 menit, tim yang bermain serba sedang h
 |---|---|
 | ![Dari balik punggung pelatih](docs/pelatih.jpg) | ![Laga senja di kampung](docs/kampung.jpg) |
 
-| Time-out: papan taktik hologram | |
+| Time-out: papan taktik hologram | Konferensi pers |
 |---|---|
-| ![Papan taktik hologram saat time-out](docs/timeout.jpg) | |
+| ![Papan taktik hologram saat time-out](docs/timeout.jpg) | ![Konferensi pers setelah laga](docs/pers.jpg) |
 
 | Instruksi pelatih | Kiper menangkap bola |
 |---|---|

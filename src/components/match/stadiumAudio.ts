@@ -168,6 +168,14 @@ export class StadiumAudio {
     src.start(at, Math.random() * 2, length + 0.02);
   }
 
+  /** Jepretan kamera wartawan: dua atau tiga klik cepat. */
+  shutter() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const n = 2 + Math.floor(Math.random() * 2);
+    for (let k = 0; k < n; k++) this.snap(ctx.currentTime + k * (0.09 + Math.random() * 0.05), 4200, 1.4, 0.9, 0.03);
+  }
+
   /** Suara bola. `power` 0..1. */
   ball(kind: BallSound, power = 0.5) {
     const ctx = this.ctx;

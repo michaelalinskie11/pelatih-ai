@@ -95,6 +95,7 @@ export default function AppRoot() {
           const ready = others.current;
           updateLeague((l) => finishRound(l, r, ready?.key === `${l.seed}:${l.round}` ? ready.results : undefined));
         }}
+        onPress={(r) => updateLeague((l) => ({ ...l, press: { ...l.press, [l.round - 1]: r } }))}
         onExit={() => setScreen("liga")}
       />
     );

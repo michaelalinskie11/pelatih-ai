@@ -86,7 +86,7 @@ export default function LeagueHub({ league, onChange, onHome, onPlay, onNewSeaso
               <Table league={league} />
             </div>
             <div className="space-y-8">
-              {lastRound >= 0 ? <Newspaper round={lastRound} news={news} /> : <Welcome league={league} />}
+              {lastRound >= 0 ? <Newspaper round={lastRound} news={news} press={league.press?.[lastRound]} /> : <Welcome league={league} />}
               {lastRound >= 0 && (
                 <div className="grid gap-8 md:grid-cols-2">
                   <section>

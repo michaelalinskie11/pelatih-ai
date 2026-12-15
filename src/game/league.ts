@@ -50,6 +50,8 @@ export interface League {
   focus: Record<number, FocusId>;
   /** Koran per pekan. */
   news: Record<number, News>;
+  /** Kutipan pelatih dari konferensi pers per pekan (simpanan lama tidak punya). */
+  press?: Record<number, { headline: string; quote: string }>;
 }
 
 /** Karakter tetap tiap tim sepanjang musim: gaya main & stadion kandang. */

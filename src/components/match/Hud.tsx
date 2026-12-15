@@ -206,6 +206,7 @@ interface Props {
   setVoiceOn: (v: boolean) => void;
   onSkipReplay: () => void;
   onTimeout: () => void;
+  onPress?: () => void;
   inTimeout: boolean;
 }
 
@@ -362,6 +363,11 @@ export default function Hud(props: Props) {
               <p className="whitespace-pre-line text-[15px] leading-relaxed">{analysis ? analysis.text : "Menganalisis pertandingan..."}</p>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 px-6 py-5">
+              {props.onPress && (
+                <button onClick={props.onPress} className="font-display px-2 py-2.5 text-lg font-semibold uppercase text-signal hover:brightness-110">
+                  Konferensi pers
+                </button>
+              )}
               <ShareButton text={`${info.home.name} ${hud.score.home}-${hud.score.away} ${info.away.name}${star ? `. Pemain terbaik: ${star.name}` : ""}. Coba latih timmu sendiri di Pelatih AI:`} />
               {props.onRematch ? (
                 <>

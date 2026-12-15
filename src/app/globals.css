@@ -312,6 +312,22 @@ body {
   }
 }
 
+/* Kilatan kamera wartawan */
+.press-flash {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(30px);
+  animation: press-flash 0.45s ease-out both;
+}
+@keyframes press-flash {
+  0% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 /* Balon percakapan di panel asisten. */
 .bubble {
   position: relative;
