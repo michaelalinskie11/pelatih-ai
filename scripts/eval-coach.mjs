@@ -11,6 +11,8 @@ const BASE = process.env.GAME_URL ?? "http://localhost:3000";
 const REPEAT = Number(process.argv[2] ?? 1);
 const OUT = process.argv[3];
 const SET = process.argv[4] ?? "dev";
+// Jeda antar permintaan (ms), untuk layanan dengan kuota per menit seperti Groq gratis (10 per menit).
+const PAUSE = Number(process.env.EVAL_PAUSE_MS) || 0;
 const START = { defensiveLine: 0.5, pressing: 0.5, width: 0.5, directness: 0.5 };
 const KEYS = Object.keys(START);
 
@@ -79,6 +81,7 @@ let provider = "?";
 
 for (const c of CASES) {
   for (let i = 0; i < REPEAT; i++) {
+    if (PAUSE && results.length) await new Promise((r) => setTimeout(r, PAUSE));
     const t0 = performance.now();
     const res = await fetch(`${BASE}/api/coach`, {
       method: "POST",

@@ -190,6 +190,9 @@ The language model was then tested too (Qwen 3.5 4B through Ollama, each sentenc
 | Code only | 89% | 100% | under 0.1 s | n/a |
 | **Code + 4B model on the laptop GPU (RTX 5050)** | **94%** | **97%** | **1.0 / 1.3 s** | 2% / 0% |
 | Code + 4B model on the CPU (laptop unplugged) | | | about 50 s | 100% |
+| **Code + Qwen 3.8 27B on Groq (online version)** | **100%** | **97%** | **0.5 / 1.0 s** | 0% |
+
+For the online version on Vercel, three free Groq models were compared on the held-out set: gpt-oss-20b 94%, gpt-oss-120b 94%, and Qwen 3.8 27B 100% while also being the fastest, so Qwen is used (one run per model, paced to stay under the per-minute quota). Groq's free quota is only 100 requests per model per day. Once it runs out, the assistant falls back to code without stalling the game, and the server waits briefly when Groq asks it to retry within a few seconds.
 
 The language model adds 5 points on the held-out set, mostly on sentences the code rules do not recognize, such as "kirim bola cepat ke striker". Two things still fail:
 
@@ -215,7 +218,7 @@ ollama pull qwen3.5:4b
 npm run dev
 ```
 
-Open http://localhost:3000. Without Ollama the game still works: the assistant understands common commands such as "tekan" (*press*) or "serang lewat sayap" (*attack down the wings*) through code. Online providers (Gemini, Groq, OpenRouter) can be selected in `.env.local`, but they have not been tested yet.
+Open http://localhost:3000. Without Ollama the game still works: the assistant understands common commands such as "tekan" (*press*) or "serang lewat sayap" (*attack down the wings*) through code. Online providers can be selected in `.env.local`. Groq has been tested (see the evaluation above); Gemini and OpenRouter have not.
 
 ### Training your own brain
 

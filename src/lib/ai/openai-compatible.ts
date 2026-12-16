@@ -1,6 +1,9 @@
 import { THINKING_ROOM } from "./index";
 import { ChatMessage, ChatOptions, LLMError, LLMProvider } from "./types";
 
+/** Paling lama menunggu sekian detik saat kuota per menit penuh (batas tunggu asisten 8 detik). */
+const MAX_RETRY_WAIT = 3;
+
 // Banyak layanan memakai format API yang sama dengan OpenAI,
 // termasuk Groq dan OpenRouter. Satu kelas ini melayani semuanya.
 export class OpenAICompatibleProvider implements LLMProvider {
@@ -16,7 +19,28 @@ export class OpenAICompatibleProvider implements LLMProvider {
   }
 
   async chat(messages: ChatMessage[], options: ChatOptions = {}): Promise<string> {
-    const res = await fetch(`${this.baseUrl}/chat/completions`, {
+    let res = await this.post(messages, options);
+    // Kuota per menit penuh: layanan memberi tahu kapan boleh mencoba lagi. Tunggu jika sebentar saja;
+    // jika lama (misalnya kuota harian habis), menyerah agar asisten langsung memakai kode.
+    if (res.status === 429) {
+      const wait = Number(res.headers.get("retry-after"));
+      if (Number.isFinite(wait) && wait > 0 && wait <= MAX_RETRY_WAIT) {
+        await new Promise((r) => setTimeout(r, wait * 1000));
+        res = await this.post(messages, options);
+      }
+    }
+
+    if (!res.ok) {
+      throw new LLMError(`HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`, this.label);
+    }
+    const data = (await res.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    return data.choices?.[0]?.message?.content ?? "";
+  }
+
+  private post(messages: ChatMessage[], options: ChatOptions) {
+    return fetch(`${this.baseUrl}/chat/completions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -32,13 +56,5 @@ export class OpenAICompatibleProvider implements LLMProvider {
       }),
       signal: AbortSignal.timeout(20_000),
     });
-
-    if (!res.ok) {
-      throw new LLMError(`HTTP ${res.status}: ${await res.text()}`, this.label);
-    }
-    const data = (await res.json()) as {
-      choices?: { message?: { content?: string } }[];
-    };
-    return data.choices?.[0]?.message?.content ?? "";
   }
 }

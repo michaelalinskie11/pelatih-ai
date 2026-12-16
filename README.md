@@ -190,6 +190,9 @@ Lalu model bahasanya ikut diuji (Qwen 3.5 4B lewat Ollama, setiap kalimat diulan
 | Kode saja | 89% | 100% | di bawah 0,1 detik | tidak berlaku |
 | **Kode + model 4B di GPU laptop (RTX 5050)** | **94%** | **97%** | **1,0 / 1,3 detik** | 2% / 0% |
 | Kode + model 4B di CPU (laptop tanpa charger) | | | sekitar 50 detik | 100% |
+| **Kode + Qwen 3.8 27B di Groq (versi online)** | **100%** | **97%** | **0,5 / 1,0 detik** | 0% |
+
+Untuk versi online di Vercel, tiga model gratis di Groq dibandingkan pada set tersembunyi: gpt-oss-20b 94%, gpt-oss-120b 94%, dan Qwen 3.8 27B 100% sekaligus paling cepat, jadi Qwen yang dipakai (satu kali jalan per model, dengan jeda supaya tidak melewati kuota per menit). Kuota gratis Groq hanya 100 permintaan per model per hari. Setelah habis, asisten kembali ke kode tanpa membuat permainan macet, dan server menunggu sebentar jika Groq meminta mencoba lagi dalam beberapa detik.
 
 Model bahasa menambah 5 poin di set tersembunyi, terutama untuk kalimat yang tidak dikenali aturan kode seperti "kirim bola cepat ke striker". Dua hal yang masih gagal:
 
@@ -215,7 +218,7 @@ ollama pull qwen3.5:4b
 npm run dev
 ```
 
-Buka http://localhost:3000. Tanpa Ollama, permainan tetap berjalan: asisten memahami perintah umum seperti "tekan" atau "serang lewat sayap" lewat kode. Penyedia online (Gemini, Groq, OpenRouter) bisa dipilih di `.env.local`, tetapi belum diuji.
+Buka http://localhost:3000. Tanpa Ollama, permainan tetap berjalan: asisten memahami perintah umum seperti "tekan" atau "serang lewat sayap" lewat kode. Penyedia online bisa dipilih di `.env.local`. Groq sudah diuji (lihat evaluasi di atas), sedangkan Gemini dan OpenRouter belum.
 
 ### Melatih otak sendiri
 

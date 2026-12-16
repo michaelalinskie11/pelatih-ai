@@ -45,7 +45,7 @@ export function getProvider(): LLMProvider | null {
         "groq",
         "https://api.groq.com/openai/v1",
         requireEnv("GROQ_API_KEY"),
-        process.env.GROQ_MODEL ?? "openai/gpt-oss-120b",
+        process.env.GROQ_MODEL ?? "qwen/qwen3.8-27b",
       );
     case "openrouter":
       return new OpenAICompatibleProvider(
