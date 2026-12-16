@@ -6,14 +6,30 @@
 import { OrbitControls, useGLTF } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import { Suspense, useMemo, useRef } from "react";
-import { type Bone, MeshStandardMaterial, type SkinnedMesh, Vector3 } from "three";
+import {
+  type Bone,
+  MeshStandardMaterial,
+  type SkinnedMesh,
+  Vector3,
+} from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { TEAMS } from "@/game/teams";
 import { appearanceFor } from "../match/footballer/appearance";
-import Footballer, { type FootballerDriver, type FootballerLook, type FootballerSample } from "../match/footballer/Footballer";
-import { aimBone, COACH_URL, MOTION_URL, playAll, usePeopleTextures } from "../match/footballer/people";
+import Footballer, {
+  type FootballerDriver,
+  type FootballerLook,
+  type FootballerSample,
+} from "../match/footballer/Footballer";
+import {
+  aimBone,
+  COACH_URL,
+  MOTION_URL,
+  playAll,
+  usePeopleTextures,
+} from "../match/footballer/people";
 
-type Mode = "tendang-kanan" | "tendang-kiri" | "jogging" | "sprint" | "joget" | "diam";
+type Mode =
+  "tendang-kanan" | "tendang-kiri" | "jogging" | "sprint" | "joget" | "diam";
 
 function useDriver(mode: Mode, x: number) {
   return useRef<FootballerDriver>({
@@ -27,26 +43,90 @@ function useDriver(mode: Mode, x: number) {
       out.kickPower = 1;
       // Menendang berulang setiap 1,6 detik. ?t=0.2 membekukan pose pada detik tertentu (untuk screenshot).
       const frozen = new URLSearchParams(window.location.search).get("t");
-      const t = frozen !== null ? Number(frozen) : (performance.now() / 1000) % 1.6;
+      const t =
+        frozen !== null ? Number(frozen) : (performance.now() / 1000) % 1.6;
       out.sinceKick = mode.startsWith("tendang") ? t : Infinity;
     },
   });
 }
 
-const MODES: Mode[] = ["tendang-kanan", "tendang-kiri", "jogging", "sprint", "joget", "diam"];
+const MODES: Mode[] = [
+  "tendang-kanan",
+  "tendang-kiri",
+  "jogging",
+  "sprint",
+  "joget",
+  "diam",
+];
+
+/**
+ * Uji arah badan (?view=gerak): bola di depan kamera, lima pemain dalam situasi berbeda.
+ * Sudut simulasi: 0 = +x, PI/2 = +z (ke arah kamera).
+ */
+const MOVES_TEST: { label: string; facing: number; speed: number }[] = [
+  { label: "mundur pelan menjauhi bola", facing: -Math.PI / 2, speed: 2.4 },
+  { label: "berlari ke arah bola", facing: Math.PI / 2, speed: 3.2 },
+  { label: "berlari menyamping", facing: 0, speed: 3.2 },
+  { label: "berdiri membelakangi bola", facing: -Math.PI / 2, speed: 0 },
+  { label: "sprint menjauhi bola", facing: -Math.PI / 2, speed: 6 },
+];
+const TEST_BALL = { x: 0, z: 3.2 };
+function MoveTest({ index }: { index: number }) {
+  const m = MOVES_TEST[index];
+  const x = (index - (MOVES_TEST.length - 1) / 2) * 1.5;
+  const team = TEAMS[index % TEAMS.length];
+  const driver = useRef<FootballerDriver>({
+    read(out: FootballerSample) {
+      Object.assign(out, {
+        x,
+        z: 0,
+        facing: m.facing,
+        speed: m.speed,
+        sinceKick: Infinity,
+        celebrating: false,
+        kickFoot: "kanan",
+        kickPower: 0,
+        ball: TEST_BALL,
+        hasBall: false,
+      });
+    },
+  });
+  const look = useMemo<FootballerLook>(
+    () => ({
+      teamId: team.id,
+      ...team.kits[0],
+      keeper: false,
+      gloves: "#f2f2f2",
+      number: team.squad[index].number,
+      name: team.squad[index].name,
+      appearance: appearanceFor(team.squad[index].id),
+    }),
+    [team, index],
+  );
+  return <Footballer look={look} driverRef={driver} />;
+}
 
 /** Potret pelatih untuk panel komik (?view=potret&gerak=instruksi&t=detik): latar transparan, cahaya keras dari samping. */
 function Portrait() {
   const q = new URLSearchParams(window.location.search);
   const gltf = useGLTF(COACH_URL);
   const motion = useGLTF(MOTION_URL);
-  const [body, normal, head] = usePeopleTextures(["pelatih0-badan", "pelatih0-badan-normal", "pelatih0-kepala"]);
+  const [body, normal, head] = usePeopleTextures([
+    "pelatih0-badan",
+    "pelatih0-badan-normal",
+    "pelatih0-kepala",
+  ]);
   const root = useMemo(() => {
     const o = cloneSkinned(gltf.scene.children[0]);
     o.traverse((m) => {
-      if ((m as Bone).isBone && typeof m.userData.name === "string") m.name = m.userData.name;
+      if ((m as Bone).isBone && typeof m.userData.name === "string")
+        m.name = m.userData.name;
       if ((m as SkinnedMesh).isSkinnedMesh) {
-        (m as SkinnedMesh).material = new MeshStandardMaterial(m.name.startsWith("kepala") ? { map: head, roughness: 0.6 } : { map: body, normalMap: normal, roughness: 0.8 });
+        (m as SkinnedMesh).material = new MeshStandardMaterial(
+          m.name.startsWith("kepala")
+            ? { map: head, roughness: 0.6 }
+            : { map: body, normalMap: normal, roughness: 0.8 },
+        );
         m.frustumCulled = false;
       }
     });
@@ -62,12 +142,18 @@ function Portrait() {
       aimBone(bone("Forearm"), bone("Hand"), at, 1);
       aimBone(bone("Hand"), bone("Finger1"), at, 1);
       aimBone(bone("Finger1"), bone("Finger11"), at, 1);
-      for (const f of ["2", "3", "4"]) for (const k of ["", "1", "2"]) bone(`Finger${f}${k}`)?.rotateZ(-1.15);
+      for (const f of ["2", "3", "4"])
+        for (const k of ["", "1", "2"]) bone(`Finger${f}${k}`)?.rotateZ(-1.15);
     }
     return o;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- alamat halaman tidak berubah selama halaman terbuka
   }, [gltf, motion, body, normal, head]);
-  return <primitive object={root} rotation={[0, Number(q.get("putar") ?? 0.35), 0]} />;
+  return (
+    <primitive
+      object={root}
+      rotation={[0, Number(q.get("putar") ?? 0.35), 0]}
+    />
+  );
 }
 
 /** Uji penyelamatan (?view=kiper&t=detik): lima kiper mengejar bola dari kiri jauh sampai kanan jauh. */
@@ -79,11 +165,34 @@ function Keeper({ off, x }: { off: number; x: number }) {
   const driver = useRef<FootballerDriver>({
     read(out: FootballerSample) {
       const frozen = new URLSearchParams(window.location.search).get("t");
-      const t = frozen !== null ? Number(frozen) : (performance.now() / 1000) % 2.4;
-      Object.assign(out, { x, z: 0, facing: Math.PI / 2, speed: 0, sinceKick: Infinity, celebrating: false, save: { since: t, ...ball }, holding: 0 });
+      const t =
+        frozen !== null ? Number(frozen) : (performance.now() / 1000) % 2.4;
+      Object.assign(out, {
+        x,
+        z: 0,
+        facing: Math.PI / 2,
+        speed: 0,
+        sinceKick: Infinity,
+        celebrating: false,
+        save: { since: t, ...ball },
+        holding: 0,
+      });
     },
   });
-  const look = useMemo<FootballerLook>(() => ({ teamId: team.id, shirt: "#2bb3a0", shorts: "#1d1d1d", socks: "#2bb3a0", keeper: true, gloves: "#f2f2f2", number: 1, name: p.name, appearance: appearanceFor(p.id) }), [team, p]);
+  const look = useMemo<FootballerLook>(
+    () => ({
+      teamId: team.id,
+      shirt: "#2bb3a0",
+      shorts: "#1d1d1d",
+      socks: "#2bb3a0",
+      keeper: true,
+      gloves: "#f2f2f2",
+      number: 1,
+      name: p.name,
+      appearance: appearanceFor(p.id),
+    }),
+    [team, p],
+  );
   return (
     <group>
       <Footballer look={look} driverRef={driver} />
@@ -95,14 +204,24 @@ function Keeper({ off, x }: { off: number; x: number }) {
   );
 }
 
-function Player({ mode, index, keeper }: { mode: Mode; index: number; keeper: boolean }) {
+function Player({
+  mode,
+  index,
+  keeper,
+}: {
+  mode: Mode;
+  index: number;
+  keeper: boolean;
+}) {
   const x = (index - (MODES.length - 1) / 2) * 1.3;
   const driver = useDriver(mode, x);
   const look = useMemo<FootballerLook>(
     () => ({
       teamId: TEAMS[index % TEAMS.length].id,
       ...TEAMS[index % TEAMS.length].kits[0],
-      ...(keeper ? { shirt: "#2bb3a0", shorts: "#1d1d1d", socks: "#2bb3a0" } : {}),
+      ...(keeper
+        ? { shirt: "#2bb3a0", shorts: "#1d1d1d", socks: "#2bb3a0" }
+        : {}),
       keeper,
       gloves: "#f2f2f2",
       number: TEAMS[index % TEAMS.length].squad[index].number,
@@ -115,18 +234,37 @@ function Player({ mode, index, keeper }: { mode: Mode; index: number; keeper: bo
 }
 
 export default function LabScene() {
-  const view = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("view") : null;
+  const view =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("view")
+      : null;
   // "dekat" = close-up kepala pemain kedua (untuk memeriksa wajah & rambut).
   const closeX = (1 - (MODES.length - 1) / 2) * 1.3;
   const camera =
-    view === "kiper" ? ([0, 1.5, 10.5] as const) : view === "belakang" ? ([0, 1.6, -6.5] as const) : view === "dekat" ? ([closeX + 0.15, 1.72, 0.9] as const) : ([0, 1.5, 6.5] as const);
+    view === "kiper"
+      ? ([0, 1.5, 10.5] as const)
+      : view === "gerak"
+        ? ([0, 3.2, 9.5] as const)
+        : view === "belakang"
+          ? ([0, 1.6, -6.5] as const)
+          : view === "dekat"
+            ? ([closeX + 0.15, 1.72, 0.9] as const)
+            : ([0, 1.5, 6.5] as const);
   if (view === "potret") {
     return (
       <div className="fixed inset-0">
-        <Canvas gl={{ alpha: true, preserveDrawingBuffer: true }} camera={{ position: [0.1, 1.12, 1.75], fov: 46 }} onCreated={({ camera }) => camera.lookAt(0, 1.42, 0)}>
+        <Canvas
+          gl={{ alpha: true, preserveDrawingBuffer: true }}
+          camera={{ position: [0.1, 1.12, 1.75], fov: 46 }}
+          onCreated={({ camera }) => camera.lookAt(0, 1.42, 0)}
+        >
           <ambientLight intensity={0.7} />
           <directionalLight position={[-3, 4, 3]} intensity={4} />
-          <directionalLight position={[4, 2, -2]} intensity={3} color="#bcd8ff" />
+          <directionalLight
+            position={[4, 2, -2]}
+            intensity={3}
+            color="#bcd8ff"
+          />
           <Suspense fallback={null}>
             <Portrait />
           </Suspense>
@@ -134,7 +272,8 @@ export default function LabScene() {
       </div>
     );
   }
-  const target = view === "dekat" ? ([closeX, 1.62, 0] as const) : ([0, 1, 0] as const);
+  const target =
+    view === "dekat" ? ([closeX, 1.62, 0] as const) : ([0, 1, 0] as const);
   return (
     <div className="fixed inset-0 bg-slate-800">
       <Canvas shadows="percentage" camera={{ position: [...camera], fov: 40 }}>
@@ -146,14 +285,38 @@ export default function LabScene() {
           <meshStandardMaterial color="#3f9b4a" />
         </mesh>
         <Suspense fallback={null}>
-          {view === "kiper"
-            ? REACHES.map((off, i) => <Keeper key={off} off={off} x={(i - 2) * 2.3} />)
-            : MODES.map((m, i) => <Player key={m} mode={m} index={i} keeper={i === MODES.length - 1} />)}
+          {view === "kiper" ? (
+            REACHES.map((off, i) => (
+              <Keeper key={off} off={off} x={(i - 2) * 2.3} />
+            ))
+          ) : view === "gerak" ? (
+            <>
+              {MOVES_TEST.map((m, i) => (
+                <MoveTest key={m.label} index={i} />
+              ))}
+              <mesh position={[TEST_BALL.x, 0.11, TEST_BALL.z]}>
+                <sphereGeometry args={[0.11, 20, 14]} />
+                <meshStandardMaterial color="#ffffff" />
+              </mesh>
+            </>
+          ) : (
+            MODES.map((m, i) => (
+              <Player
+                key={m}
+                mode={m}
+                index={i}
+                keeper={i === MODES.length - 1}
+              />
+            ))
+          )}
         </Suspense>
         <OrbitControls target={[...target]} />
       </Canvas>
       <div className="pointer-events-none absolute left-3 top-3 font-mono text-xs text-white/80">
-        {MODES.join(" · ")} (kiri ke kanan dari sudut kamera depan)
+        {(view === "gerak" ? MOVES_TEST.map((m) => m.label) : MODES).join(
+          " · ",
+        )}{" "}
+        (kiri ke kanan dari sudut kamera depan)
       </div>
     </div>
   );

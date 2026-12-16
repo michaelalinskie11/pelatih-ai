@@ -3,7 +3,10 @@
 import { type RefObject, useMemo, useRef } from "react";
 import type { Player } from "@/sim/types";
 import { appearanceFor } from "./footballer/appearance";
-import Footballer, { type FootballerDriver, type FootballerLook } from "./footballer/Footballer";
+import Footballer, {
+  type FootballerDriver,
+  type FootballerLook,
+} from "./footballer/Footballer";
 import type { SimView } from "./simView";
 
 export interface TeamLook {
@@ -59,6 +62,12 @@ export default function MatchPlayer({ player, index, look, viewRef }: Props) {
         out.facing = view.keeperFacing(index);
       }
       out.timeScale = view.timeScale;
+      // Upacara dan adu penalti punya arah hadap sendiri (berbaris, menunggu giliran): jangan menoleh ke bola.
+      const b = view.ceremony === null && !view.stage ? view.ballPos() : null;
+      out.ball = b ? { x: b.x, z: b.y } : undefined;
+      out.hasBall =
+        view.state.ball.owner === view.state.players[index]?.id &&
+        view.replay !== "on";
       out.celebrating = view.celebrating(view.state.players[index]?.id ?? "");
     },
   });
