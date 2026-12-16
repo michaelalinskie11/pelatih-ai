@@ -86,6 +86,41 @@ function snapshot(view: SimView): HudData {
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Kamera foto kartu momen: memotret layar sesaat setelah gol dan saat peluit akhir. Berjalan setelah
+ * EffectComposer menggambar (prioritas 2), jadi hasil gambar lengkap dengan efeknya.
+ */
+function MomentCamera({ viewRef, onPhoto }: { viewRef: RefObject<SimView>; onPhoto: (kind: "gol" | "akhir", photo: string, index: number) => void }) {
+  const st = useRef({ goals: 0, ended: false, due: [] as { at: number; kind: "gol" | "akhir"; index: number }[], clock: 0 });
+  useFrame(({ gl }, dt) => {
+    const s = st.current;
+    const view = viewRef.current;
+    s.clock += dt;
+    const goals = view.state.events.filter((e) => e.type === "goal").length;
+    if (goals > s.goals) {
+      s.due.push({ at: s.clock + 1.1, kind: "gol", index: goals - 1 });
+      s.goals = goals;
+    }
+    if (view.state.phase === "fulltime" && !s.ended) {
+      s.ended = true;
+      s.due.push({ at: s.clock + 0.6, kind: "akhir", index: goals });
+    }
+    const now = s.due.filter((d) => d.at <= s.clock);
+    if (!now.length) return;
+    s.due = s.due.filter((d) => d.at > s.clock);
+    // Foto kecil saja: kartu hanya butuh 940 x 600.
+    const src = gl.domElement;
+    const c = document.createElement("canvas");
+    const k = Math.min(1, 1280 / src.width);
+    c.width = Math.round(src.width * k);
+    c.height = Math.round(src.height * k);
+    c.getContext("2d")?.drawImage(src, 0, 0, c.width, c.height);
+    const photo = c.toDataURL("image/jpeg", 0.86);
+    for (const d of now) onPhoto(d.kind, photo, d.index);
+  }, 2);
+  return null;
+}
+
 function SimRunner({
   viewRef,
   controlsRef,
@@ -381,13 +416,14 @@ interface Props {
   /** Waktu (performance.now) instruksi terakhir: pelatih berteriak dan pemain menyahut. */
   shoutRef: RefObject<number>;
   boardRef: RefObject<BoardState>;
+  onPhoto: (kind: "gol" | "akhir", photo: string, index: number) => void;
   looks: Record<TeamId, TeamLook>;
   stadium: StadiumPreset;
   /** Berubah setiap ada pergantian pemain, agar daftar pemain di scene diperbarui. */
   rosterVersion: number;
 }
 
-function MatchScene({ view, controlsRef, onHud, onBall, shoutRef, boardRef, looks, stadium }: Props) {
+function MatchScene({ view, controlsRef, onHud, onBall, shoutRef, boardRef, onPhoto, looks, stadium }: Props) {
   const viewRef = useRef(view);
   const fanColors = useMemo(
     () => ({ home: [looks.home.shirt, looks.home.shorts] as [string, string], away: [looks.away.shirt, looks.away.shorts] as [string, string] }),
@@ -455,6 +491,7 @@ function MatchScene({ view, controlsRef, onHud, onBall, shoutRef, boardRef, look
       <CameraController viewRef={viewRef} controlsRef={controlsRef} cheerRef={cheerRef} />
       <FreeCamera viewRef={viewRef} controlsRef={controlsRef} />
       <Effects quality={quality} />
+      <MomentCamera viewRef={viewRef} onPhoto={onPhoto} />
       <SlowGuard key={quality} onSlow={() => setQuality((q) => Math.max(0, q - 1) as Quality)} />
     </Canvas>
       {!ready && <LoadingVeil name={stadium.name} neon={stadium.neon} />}

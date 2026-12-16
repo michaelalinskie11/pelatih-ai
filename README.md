@@ -67,6 +67,7 @@ Taktikmu tetap menentukan. Melawan otak 5 menit, tim yang bermain serba sedang h
 - **Time-out futsal** (sekali per laga, tombol T): laga membeku dan lapangan berubah menjadi papan taktik hologram. Asisten menunjukkan dari jalur mana lawan paling sering masuk, lalu menawarkan tiga rencana lengkap dengan panah pergerakan. Analisisnya dihitung kode dari catatan laga, bukan dikarang AI.
 - **Konferensi pers setelah laga**: tiga wartawan dari media parodi bertanya tentang hal yang benar-benar terjadi, misalnya skor, time-out atau instruksimu, dan pemain terbaik. Jawabanmu, termasuk yang kamu ketik sendiri, dikutip di koran liga keesokan harinya.
 - **Adu penalti** setelah laga seri (laga persahabatan dan Akademi): kamu membidik titik di gawang lalu menghentikan meteran tenaga, dan saat lawan menendang kamu jadi kipernya. Kiper AI membaca kebiasaanmu: kalau kamu sering menendang ke pojok yang sama, ia makin sering menebak ke sana.
+- **Kartu momen**: setiap gol difoto dari kamera siaran lalu diolah menjadi kartu bergaya komik 1080 x 1350 (pencetak gol, menit, skor, lambang klub). Di HP langsung terbuka menu bagikan, di komputer diunduh.
 - **Upacara masuk lapangan**: kamera drone, pemain keluar dari terowongan, perkenalan susunan pemain, lalu kembang api. Bisa dilewati, atau dimatikan untuk seterusnya.
 - **Grafis menyesuaikan perangkat.** Ada tiga tingkat, dan turun otomatis jika gambar tersendat. Di GPU bawaan Intel UHD, tingkat sedang berjalan 37 fps dan tingkat ringan 67 fps.
 
@@ -78,9 +79,9 @@ Taktikmu tetap menentukan. Melawan otak 5 menit, tim yang bermain serba sedang h
 |---|---|
 | ![Papan taktik hologram saat time-out](docs/timeout.jpg) | ![Konferensi pers setelah laga](docs/pers.jpg) |
 
-| Adu penalti | |
+| Adu penalti | Kartu momen |
 |---|---|
-| ![Adu penalti: kiper melompat menebak arah](docs/penalti.jpg) | |
+| ![Adu penalti: kiper melompat menebak arah](docs/penalti.jpg) | ![Kartu momen gol](docs/kartu.jpg) |
 
 | Instruksi pelatih | Kiper menangkap bola |
 |---|---|

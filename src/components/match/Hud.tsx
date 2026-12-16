@@ -209,6 +209,9 @@ interface Props {
   onPress?: () => void;
   /** Laga seri: adu penalti. */
   onShootout?: () => void;
+  /** Jumlah kartu momen yang sudah terkumpul. */
+  moments: number;
+  onMoments: () => void;
   inTimeout: boolean;
 }
 
@@ -369,6 +372,11 @@ export default function Hud(props: Props) {
               {props.onShootout && hud.score.home === hud.score.away && (
                 <button onClick={props.onShootout} className="font-display cut-both bg-[#ff4d6a] px-5 py-2.5 text-lg font-bold uppercase text-white hover:brightness-110">
                   Adu penalti
+                </button>
+              )}
+              {props.moments > 0 && (
+                <button onClick={props.onMoments} className="font-display px-2 py-2.5 text-lg font-semibold uppercase text-[#3fe8ff] hover:brightness-110">
+                  Kartu momen ({props.moments})
                 </button>
               )}
               {props.onPress && (

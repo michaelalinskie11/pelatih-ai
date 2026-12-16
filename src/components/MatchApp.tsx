@@ -29,6 +29,8 @@ import Hud from "./match/Hud";
 import MatchScene, { type Controls, type HudData } from "./match/MatchScene";
 import { SimView } from "./match/simView";
 import { type BallSound, StadiumAudio } from "./match/stadiumAudio";
+import MomentGallery from "./match/MomentGallery";
+import type { Moment } from "./match/moments";
 import PenaltyPanel from "./match/PenaltyPanel";
 import PressConference from "./match/PressConference";
 import SubsPanel from "./match/SubsPanel";
@@ -691,6 +693,43 @@ export default function MatchApp({
       );
   }, [hud, info, setup.away.styleId]);
 
+  // ---------------- Kartu momen ----------------
+  const [moments, setMoments] = useState<Moment[]>([]);
+  const [gallery, setGallery] = useState(false);
+  const [toast, setToast] = useState<number>(0);
+  const onPhoto = useCallback(
+    (kind: "gol" | "akhir", photo: string, index: number) => {
+      const s = view.state;
+      const goal = s.events.filter((e) => e.type === "goal")[index];
+      const team = kind === "gol" && goal ? goal.team : s.stats.home.goals >= s.stats.away.goals ? "home" : "away";
+      const scorer = goal && goal.other !== "own-goal" ? (playerFromSimId(info, goal.player)?.name ?? null) : null;
+      // Skor saat foto diambil: gol ke-`index` dan sebelumnya.
+      const upTo = s.events.filter((e) => e.type === "goal").slice(0, kind === "gol" ? index + 1 : undefined);
+      const count = (t: TeamId) => upTo.filter((e) => e.team === t).length;
+      const sec = Math.floor(goal && kind === "gol" ? goal.t : s.t);
+      setMoments((list) => [
+        ...list,
+        {
+          photo,
+          kind,
+          team: { name: info[team].name, short: info[team].short, id: info[team].team.id, color: info[team].shirt },
+          home: { name: info.home.name, id: info.home.team.id },
+          away: { name: info.away.name, id: info.away.team.id },
+          scorer: kind === "gol" ? scorer : null,
+          minute: `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`,
+          score: `${count("home")}-${count("away")}`,
+        },
+      ]);
+      if (kind === "gol") setToast(performance.now());
+    },
+    [view, info],
+  );
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(0), 2600);
+    return () => clearTimeout(t);
+  }, [toast]);
+
   // ---------------- Adu penalti ----------------
   const heardPenalty = useRef({ kicks: 0, shown: 0 });
   useEffect(() => {
@@ -781,6 +820,8 @@ export default function MatchApp({
     setCommentary(null);
     setComic(null);
     setPress(null);
+    setMoments([]);
+    setGallery(false);
     setAnalysis(null);
     setBenches({ home: setup.home.bench, away: setup.away.bench });
     log.current = {
@@ -831,6 +872,7 @@ export default function MatchApp({
           onBall={onBall}
           shoutRef={shoutRef}
           boardRef={boardRef}
+          onPhoto={onPhoto}
           looks={looks}
           stadium={stadium}
           rosterVersion={rosterVersion}
@@ -886,6 +928,8 @@ export default function MatchApp({
           onSkipReplay={() => view.skipReplay()}
           onTimeout={callTimeout}
           onPress={openPress}
+        moments={moments.length}
+        onMoments={() => setGallery(true)}
         onShootout={onFinish || hud?.penalty ? undefined : startShootout}
           inTimeout={inTimeout}
         />
@@ -923,6 +967,12 @@ export default function MatchApp({
           onDone={hideComic}
         />
       )}
+      {toast > 0 && hud?.phase !== "fulltime" && (
+        <div key={toast} className="font-display animate-slide-in pointer-events-none absolute bottom-24 left-5 z-10 border-l-4 border-signal bg-ink/90 px-4 py-2 text-sm font-bold uppercase tracking-wide">
+          Momen gol tersimpan · bagikan di akhir laga
+        </div>
+      )}
+      {gallery && <MomentGallery moments={moments} onClose={() => setGallery(false)} />}
       {hud?.penalty && (
         <PenaltyPanel
           info={info}
