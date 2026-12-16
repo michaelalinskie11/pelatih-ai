@@ -29,6 +29,20 @@ const AI_WAIT = 2.2;
 const GOAL_H = 2.05;
 const SPOT = 6;
 
+/** Pesan adu penalti derby online (dikirim lewat sambungan yang sama dengan perintah pelatih). */
+export type PenaltyMsg =
+  | { ev: "mulai" }
+  | { ev: "tendang"; n: number; aim: { u: number; v: number }; power: number }
+  | { ev: "lompat"; n: number; zone: Zone }
+  | { ev: "hasil"; n: number; kick: Kick };
+
+/**
+ * solo: melawan AI (penendang dan kiper AI untuk tim lawan).
+ * host: derby, tuan rumah menghitung hasil setiap tendangan dan mengirimkannya.
+ * guest: derby, tamu mengirim bidikan dan lompatannya, lalu memakai hasil dari tuan rumah.
+ */
+export type StageRole = "solo" | "host" | "guest";
+
 export interface StagePose {
   pos: Vec;
   facing: number;
@@ -61,10 +75,16 @@ export class PenaltyStage {
   /** Arah tendangan pemain manusia, untuk dibaca kiper AI. */
   private habits: Zone[] = [];
   private lastRead: PenaltyView["read"] = null;
+  /** Tamu derby: hasil tendangan dari tuan rumah, dipakai saat bola ditendang. */
+  private result: Kick | null = null;
 
   constructor(
     private state: MatchState,
     private rng: () => number = Math.random,
+    /** Tim pemain di layar ini. */
+    private me: TeamId = "home",
+    private role: StageRole = "solo",
+    private send: (m: PenaltyMsg) => void = () => {},
   ) {
     const order = (team: TeamId) => {
       const ps = state.players.filter((p) => p.team === team);
@@ -97,9 +117,14 @@ export class PenaltyStage {
 
   /** Pemain manusia menendang: titik bidik di gawang dan tenaga 0..1. */
   shoot(aim: { u: number; v: number }, power: number) {
-    if (this.phase !== "bidik" || this.team !== "home") return;
+    if (this.phase !== "bidik" || this.team !== this.me) return;
+    if (this.role === "solo") this.habits.push(zoneOf(aim.u));
+    if (this.role !== "solo") this.send({ ev: "tendang", n: this.shootout.kicks.length, aim, power });
+    this.run(aim, power);
+  }
+
+  private run(aim: { u: number; v: number }, power: number) {
     this.plan = { aim, power };
-    this.habits.push(zoneOf(aim.u));
     this.phase = "lari";
     this.t = 0;
   }
@@ -107,11 +132,21 @@ export class PenaltyStage {
   /** Pemain manusia menjaga gawang: arah lompat dari sudut pandang penendang. */
   chooseDive(zone: Zone) {
     if (
-      this.team === "away" &&
+      this.team !== this.me &&
       (this.phase === "bidik" || this.phase === "lari") &&
       !this.dive
-    )
+    ) {
       this.dive = zone;
+      if (this.role === "guest") this.send({ ev: "lompat", n: this.shootout.kicks.length, zone });
+    }
+  }
+
+  /** Derby: pesan dari perangkat lawan. Pesan untuk tendangan lain (terlambat) diabaikan. */
+  receive(m: PenaltyMsg) {
+    if (m.ev === "mulai" || m.n !== this.shootout.kicks.length) return;
+    if (m.ev === "tendang" && this.phase === "bidik" && this.team !== this.me) this.run(m.aim, m.power);
+    else if (m.ev === "lompat" && this.role === "host" && !this.dive) this.dive = m.zone;
+    else if (m.ev === "hasil" && this.role === "guest") this.result = m.kick;
   }
 
   advance(dt: number) {
@@ -119,13 +154,22 @@ export class PenaltyStage {
     this.t += dt;
     const team = this.team;
     if (!team) return;
-    if (this.phase === "bidik" && team === "away" && this.t > AI_WAIT) {
+    if (this.role === "solo" && this.phase === "bidik" && team !== this.me && this.t > AI_WAIT) {
       const kicker = this.player(kickerOf(this.shootout, "away"));
       this.plan = aiAim(kicker.attrs.shooting, this.rng);
       this.phase = "lari";
       this.t = 0;
     } else if (this.phase === "lari" && this.t >= RUN) {
-      this.strike(team);
+      if (this.role === "guest") {
+        // Tunggu hasil resmi dari tuan rumah (biasanya sudah tiba bersamaan).
+        if (!this.result) return;
+        this.kick = this.result;
+        this.result = null;
+        this.shootout.kicks.push(this.kick);
+      } else {
+        this.strike(team);
+        if (this.role === "host") this.send({ ev: "hasil", n: this.shootout.kicks.length - 1, kick: this.kick! });
+      }
       this.phase = "terbang";
       this.t = 0;
     } else if (this.phase === "terbang" && this.t >= FLIGHT) {
@@ -146,7 +190,8 @@ export class PenaltyStage {
     const keeper = this.player(s.keepers[team === "home" ? "away" : "home"]);
     const plan = this.plan!;
     let dive: Zone;
-    if (team === "home") {
+    if (this.role === "solo" && team === this.me) {
+      // Kiper AI membaca kebiasaan arah tendangan pemain.
       const g = guess(this.habits.slice(0, -1), this.rng);
       dive = g.dive;
       this.lastRead = g.read ? { zone: g.read, share: g.confidence } : null;
@@ -346,7 +391,8 @@ export class PenaltyStage {
     const dir = this.dirOf(team);
     const goal = this.goalX(team);
     const spot = goal - dir * SPOT;
-    if (team === "home")
+    // Giliran kita menendang: dari belakang penendang; giliran lawan: dari belakang gawang kita.
+    if (team === this.me)
       return { pos: [spot - dir * 6.2, 2.1, 1.3], look: [goal, 0.95, 0] };
     return { pos: [goal + dir * 3.4, 1.95, 0.6], look: [spot, 0.8, 0] };
   }
@@ -367,7 +413,7 @@ export class PenaltyStage {
       kicker: team
         ? (this.kick?.kicker ?? kickerOf(this.shootout, team))
         : null,
-      you: team === "home" ? "tendang" : team === "away" ? "jaga" : null,
+      you: team === null ? null : team === this.me ? "tendang" : "jaga",
       kicks: this.shootout.kicks.map((k) => ({
         team: k.team,
         outcome: k.outcome,
@@ -379,7 +425,7 @@ export class PenaltyStage {
       read: this.lastRead,
       winner: this.phase === "selesai" ? winnerOf(this.shootout) : null,
       countdown:
-        team === "away" && this.phase === "bidik"
+        this.role === "solo" && team !== this.me && this.phase === "bidik"
           ? Math.max(0, AI_WAIT - this.t) + RUN
           : 0,
     };

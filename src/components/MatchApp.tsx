@@ -34,6 +34,7 @@ import { type BallSound, StadiumAudio } from "./match/stadiumAudio";
 import MomentGallery from "./match/MomentGallery";
 import type { Moment } from "./match/moments";
 import PenaltyPanel from "./match/PenaltyPanel";
+import type { PenaltyMsg } from "./match/penaltyStage";
 import PressConference from "./match/PressConference";
 import SubsPanel from "./match/SubsPanel";
 import type { BoardState } from "./match/TimeoutBoard";
@@ -794,6 +795,10 @@ export default function MatchApp({
     lockRef.current = lock;
     const offMessage = online.link.onMessage((w) => {
       if (w.k === "siap") setControls((c) => ({ ...c, paused: false }));
+      else if (w.k === "penalti") {
+        if (w.m.ev === "mulai") pendingShootout.current = true;
+        else view.stage?.receive(w.m);
+      }
       else if (w.k === "teriak") {
         themShoutRef.current = performance.now();
         setTheirShout({ word: w.word, id: performance.now() });
@@ -895,11 +900,31 @@ export default function MatchApp({
       audio.whistle(3, true);
     }
   }, [hud, info]);
+  /** Derby: adu penalti dengan tuan rumah sebagai penentu hasil tiap tendangan. */
+  const derbyShootout = () => ({
+    me,
+    role: online!.role,
+    send: (m: PenaltyMsg) => online!.link.send({ k: "penalti", m }),
+  });
   function startShootout() {
     heardPenalty.current = { kicks: 0, shown: 0 };
-    view.startShootout();
+    if (online) {
+      // Hanya tuan rumah yang memulai; tamu ikut begitu pesannya tiba.
+      if (online.role !== "host" || !view.startShootout(derbyShootout())) return;
+      online.link.send({ k: "penalti", m: { ev: "mulai" } });
+    } else view.startShootout();
     audioRef.current?.whistle(1);
   }
+  // Tamu derby: mulai adu penalti saat laganya juga sudah selesai (bisa tertinggal sesaat dari tuan rumah).
+  const pendingShootout = useRef(false);
+  useEffect(() => {
+    if (!online || !pendingShootout.current || hud?.phase !== "fulltime" || view.stage) return;
+    if (view.startShootout(derbyShootout())) {
+      pendingShootout.current = false;
+      heardPenalty.current = { kicks: 0, shown: 0 };
+      audioRef.current?.whistle(1);
+    }
+  });
 
   // ---------------- Konferensi pers ----------------
   const [press, setPress] = useState<PressFacts | null>(null);
@@ -1065,7 +1090,7 @@ export default function MatchApp({
           onPress={openPress}
         moments={moments.length}
         onMoments={() => setGallery(true)}
-        onShootout={onFinish || online || hud?.penalty ? undefined : startShootout}
+        onShootout={onFinish || hud?.penalty || (online && online.role !== "host") ? undefined : startShootout}
           inTimeout={inTimeout}
         />
       )}
@@ -1145,7 +1170,7 @@ export default function MatchApp({
           view={hud.penalty}
           onShoot={(aim, power) => view.stage?.shoot(aim, power)}
           onDive={(zone) => view.stage?.chooseDive(zone)}
-          onRematch={rematch}
+          onRematch={online ? undefined : rematch}
           onExit={onExit}
         />
       )}

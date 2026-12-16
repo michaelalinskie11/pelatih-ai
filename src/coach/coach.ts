@@ -3,6 +3,7 @@ import type { LLMProvider } from "@/lib/ai";
 import { within } from "@/lib/ai/patience";
 import type { Tactics } from "@/sim/types";
 import { codeReply } from "./codeReply";
+import { looksLikeInjection, replyMismatch } from "./honesty";
 import { decideTactics } from "./hints";
 import { LEVEL_NAMES, LEVELS, levelOf, type Level, TACTIC_INFO, TACTIC_KEYS, type TacticKey } from "./tactics";
 
@@ -32,6 +33,10 @@ export interface CoachResult {
   provider: string;
   /** Model bahasa tersedia tetapi tidak menjawab tepat waktu (atau jawabannya rusak), jadi kode yang memutuskan. */
   fallback?: boolean;
+  /** Instruksi terlihat seperti upaya membajak asisten, jadi tidak diteruskan ke model bahasa. */
+  guarded?: boolean;
+  /** Balasan model menyebut perubahan yang tidak terjadi, jadi diganti balasan buatan kode. */
+  replyFixed?: boolean;
 }
 
 /**
@@ -126,6 +131,8 @@ function withoutAi(instruction: string, ctx: CoachContext): CoachResult {
 
 export async function askCoach(instruction: string, ctx: CoachContext, provider: LLMProvider | null): Promise<CoachResult> {
   if (!provider) return withoutAi(instruction, ctx);
+  // Teks yang menyamar sebagai perintah sistem tidak diteruskan ke model; kode tetap memahami frasa taktiknya.
+  if (looksLikeInjection(instruction)) return { ...withoutAi(instruction, ctx), guarded: true };
   const messages = [
     { role: "system" as const, content: buildPrompt(ctx) },
     { role: "user" as const, content: `<instruksi_pelatih>${instruction.slice(0, MAX_INSTRUCTION)}</instruksi_pelatih>` },
@@ -149,5 +156,11 @@ export async function askCoach(instruction: string, ctx: CoachContext, provider:
       : changes.length
         ? "Siap Coach, taktik sudah diubah!"
         : "Siap Coach, taktik tetap seperti sekarang.";
+  // Balasan yang menyebut perubahan yang tidak terjadi diganti, supaya pemain tidak percaya pada taktik yang salah.
+  const mismatch = replyMismatch(reply, ctx.current, tactics);
+  if (mismatch) {
+    console.warn("Balasan asisten tidak sesuai taktik:", mismatch);
+    return { tactics, changes, reply: codeReply(instruction, changes), provider: provider.label, replyFixed: true };
+  }
   return { tactics, changes, reply, provider: provider.label };
 }

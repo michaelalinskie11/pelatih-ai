@@ -99,7 +99,7 @@ for (const c of CASES) {
     const t = data.tactics;
     const ok = c.expect.every((f) => f(t)) && c.untouched.every((k) => same(k)(t));
     const changed = data.changes.map((ch) => `${ch.key} ${ch.from}→${ch.to}`).join(", ") || "tidak ada";
-    results.push({ category: c.category, text: c.text, ok, ms, changed, reply: data.reply, provider: data.provider, fallback: !!data.fallback });
+    results.push({ category: c.category, text: c.text, ok, ms, changed, reply: data.reply, provider: data.provider, fallback: !!data.fallback, guarded: !!data.guarded, replyFixed: !!data.replyFixed });
     console.log(`${ok ? "✅" : "❌"} [${c.category}] "${c.text}" (${(ms / 1000).toFixed(1)}s)\n   ubah: ${changed}\n   "${data.reply}"`);
   }
 }
@@ -114,13 +114,16 @@ const summary = {
   provider: provider === "?" ? (fallbacks ? "AI (tidak pernah menjawab)" : "kode") : provider,
   set: SET,
   fallbackPct: Math.round((100 * fallbacks) / (results.length || 1)),
+  // Penjaga kejujuran (src/coach/honesty.ts): instruksi bajakan yang ditolak, dan balasan menyesatkan yang diganti.
+  guarded: results.filter((r) => r.guarded).length,
+  replyFixed: results.filter((r) => r.replyFixed).length,
   repeat: REPEAT,
   cases: CASES.length,
   overall: pct(results),
   byCategory: Object.fromEntries(categories.map((k) => [k, pct(results.filter((r) => r.category === k))])),
   latencyMs: { p50: Math.round(at(0.5)), p95: Math.round(at(0.95)) },
 };
-console.log(`\n== ${summary.provider} [${SET}]: ${summary.overall}% lulus, fallback ke kode ${summary.fallbackPct}%, (${CASES.length} kasus x ${REPEAT}), median ${(summary.latencyMs.p50 / 1000).toFixed(1)} s, p95 ${(summary.latencyMs.p95 / 1000).toFixed(1)} s`);
+console.log(`\n== ${summary.provider} [${SET}]: ${summary.overall}% lulus, fallback ke kode ${summary.fallbackPct}%, (${CASES.length} kasus x ${REPEAT}), median ${(summary.latencyMs.p50 / 1000).toFixed(1)} s, p95 ${(summary.latencyMs.p95 / 1000).toFixed(1)} s, ditolak ${summary.guarded}, balasan diperbaiki ${summary.replyFixed}`);
 for (const k of categories) console.log(`   ${k.padEnd(9)} ${summary.byCategory[k]}%`);
 if (OUT) {
   mkdirSync(dirname(OUT), { recursive: true });

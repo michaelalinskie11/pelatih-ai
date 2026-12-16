@@ -7,6 +7,7 @@
 // berurutan, tamu selalu sudah menerima perintah sebelum mencapai langkahnya.
 
 import type { MatchSetup } from "@/game/setup";
+import type { PenaltyMsg } from "@/components/match/penaltyStage";
 import type { MatchState, Tactics, TeamId } from "@/sim/types";
 
 export type Command =
@@ -27,6 +28,7 @@ export type Wire =
   | { k: "salin-minta" }
   | { k: "salin"; tick: number; state: string }
   | { k: "teriak"; word: string }
+  | { k: "penalti"; m: PenaltyMsg }
   | { k: "keluar" };
 
 export type Role = "host" | "guest";

@@ -10,7 +10,7 @@ import type {
   Vec,
 } from "@/sim/types";
 import { type Lane, laneOf } from "@/coach/timeout";
-import { PenaltyStage } from "./penaltyStage";
+import { type PenaltyMsg, PenaltyStage, type StageRole } from "./penaltyStage";
 import { CEREMONY, ceremonyPose, type Pose } from "./ceremony";
 import {
   AFTER_GOAL,
@@ -173,13 +173,15 @@ export class SimView {
 
   // ---------------- Adu penalti (setelah laga seri) ----------------
   stage: PenaltyStage | null = null;
-  startShootout() {
+  /** Mulai adu penalti. Derby online: `me` tim di layar ini, `role` tuan rumah/tamu, `send` ke lawan. */
+  startShootout(derby?: { me: TeamId; role: StageRole; send: (m: PenaltyMsg) => void }) {
     if (
       this.state.phase === "fulltime" &&
       !this.stage &&
       this.state.stats.home.goals === this.state.stats.away.goals
     )
-      this.stage = new PenaltyStage(this.state);
+      this.stage = derby ? new PenaltyStage(this.state, Math.random, derby.me, derby.role, derby.send) : new PenaltyStage(this.state);
+    return !!this.stage;
   }
   endShootout() {
     this.stage = null;
