@@ -10,10 +10,11 @@ const DIR = "/suara/";
 /** Jeda antar-kalimat dalam satu rangkaian (detik). */
 const BREATH = 0.12;
 /**
- * Komentator diputar sedikit lebih lambat: tempo lebih tenang dan nadanya sedikit lebih berat.
- * (Masukan pengguna: versi pertama terlalu cepat dan cempreng.) Teriakan pelatih tetap apa adanya.
+ * Komentator diputar sedikit lebih lambat agar tiap kata jelas. Rekaman kedua sudah memakai suara
+ * yang lebih berat dan tenang (masukan pengguna: versi pertama terlalu cepat dan cempreng), jadi
+ * perlambatannya cukup sedikit. Teriakan pelatih tetap apa adanya.
  */
-const BOOTH_RATE = 0.92;
+const BOOTH_RATE = 0.96;
 
 export class Broadcaster {
   private index: Index = {};
