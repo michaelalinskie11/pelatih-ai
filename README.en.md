@@ -4,9 +4,9 @@
 
 A 3D futsal (five-a-side football) game that runs in the browser. You are the coach: give instructions in everyday Indonesian, and an AI assistant turns them into tactics. Your opponent can be a regular scripted team, or a team that **learned futsal from scratch** through reinforcement learning.
 
-![Highlights: comic-style coach instruction, a goal, the holographic tactics board, a penalty shootout, and moment cards](docs/demo.webp)
+[![Highlights: comic-style coach instruction, a goal, the holographic tactics board, a penalty shootout, and moment cards](docs/demo.webp)](https://pelatih-ai.vercel.app/video/demo.mp4)
 
-*Full demo video (68 seconds, with sound) coming soon.*
+**[▶ Watch the full demo video (68 seconds, with sound)](https://pelatih-ai.vercel.app/video/demo.mp4)** · [download 1080p or the vertical version](https://github.com/michaelalinskie11/pelatih-ai/releases/tag/video-demo-v1)
 
 Live: https://pelatih-ai.vercel.app
 

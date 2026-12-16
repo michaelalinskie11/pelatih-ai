@@ -4,9 +4,9 @@
 
 Permainan futsal 3D di browser. Kamu jadi pelatihnya: beri instruksi dengan bahasa sehari-hari, dan asisten AI mengubahnya menjadi taktik. Lawannya bisa tim biasa, atau tim yang **belajar futsal sendiri dari nol** lewat reinforcement learning.
 
-![Cuplikan: instruksi pelatih bergaya komik, gol, papan taktik hologram, adu penalti, dan kartu momen](docs/demo.webp)
+[![Cuplikan: instruksi pelatih bergaya komik, gol, papan taktik hologram, adu penalti, dan kartu momen](docs/demo.webp)](https://pelatih-ai.vercel.app/video/demo.mp4)
 
-*Video demo lengkap (68 detik, dengan suara) menyusul.*
+**[▶ Tonton video demo lengkap (68 detik, dengan suara)](https://pelatih-ai.vercel.app/video/demo.mp4)** · [unduh 1080p atau versi vertikal](https://github.com/michaelalinskie11/pelatih-ai/releases/tag/video-demo-v1)
 
 Main langsung: https://pelatih-ai.vercel.app
 
