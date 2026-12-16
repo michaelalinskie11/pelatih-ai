@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { finishRound, isFinished, type League, leagueMatchSetup, loadLeague, matchSeed, type Result, saveLeague } from "@/game/league";
 import { defaultSetup, type MatchSetup } from "@/game/setup";
 import { hasWebGL } from "@/lib/device";
@@ -8,10 +8,11 @@ import Academy, { type NeuralSides } from "./academy/Academy";
 import LeagueHub from "./league/LeagueHub";
 import LeagueSetup from "./league/LeagueSetup";
 import MatchApp from "./MatchApp";
+import DerbyLobby, { type DerbyStart } from "./online/DerbyLobby";
 import HomeScreen from "./menu/HomeScreen";
 import MatchMenu from "./menu/MatchMenu";
 
-type Screen = "depan" | "persahabatan" | "liga" | "laga" | "laga-liga" | "akademi" | "laga-akademi";
+type Screen = "depan" | "persahabatan" | "liga" | "laga" | "laga-liga" | "akademi" | "laga-akademi" | "derby" | "laga-derby";
 
 /** Alur aplikasi: layar depan -> persahabatan (menu -> laga) atau liga (markas -> laga -> markas). */
 export default function AppRoot() {
@@ -25,6 +26,13 @@ export default function AppRoot() {
   const [leagueMatch, setLeagueMatch] = useState<{ setup: MatchSetup; seed: number } | null>(null);
 
   const [academyMatch, setAcademyMatch] = useState<{ setup: MatchSetup; neural: NeuralSides } | null>(null);
+  const [derby, setDerby] = useState<DerbyStart | null>(null);
+  const startDerby = useCallback((d: DerbyStart) => {
+    setDerby(d);
+    setScreen("laga-derby");
+  }, []);
+  // Objek tetap selama satu derby: MatchApp membuat ulang laga jika objek ini berganti.
+  const derbyLink = useMemo(() => (derby ? { link: derby.link, role: derby.role } : undefined), [derby]);
 
   useEffect(() => saveLeague(league), [league]);
 
@@ -85,6 +93,22 @@ export default function AppRoot() {
   if (screen === "laga-akademi" && academyMatch) {
     return <MatchApp key={matchNo} setup={academyMatch.setup} neural={academyMatch.neural} seed={matchNo} onExit={() => setScreen("akademi")} />;
   }
+  if (screen === "derby") return <DerbyLobby onHome={() => setScreen("depan")} onStart={startDerby} />;
+  if (screen === "laga-derby" && derby) {
+    return (
+      <MatchApp
+        key={`derby-${derby.seed}`}
+        setup={derby.setup}
+        seed={derby.seed}
+        online={derbyLink}
+        onExit={() => {
+          derby.link.close();
+          setDerby(null);
+          setScreen("derby");
+        }}
+      />
+    );
+  }
   if (screen === "laga-liga" && leagueMatch) {
     return (
       <MatchApp
@@ -117,5 +141,5 @@ export default function AppRoot() {
       />
     );
   }
-  return <HomeScreen league={league} onFriendly={() => setScreen("persahabatan")} onLeague={() => setScreen("liga")} onAcademy={() => setScreen("akademi")} />;
+  return <HomeScreen league={league} onFriendly={() => setScreen("persahabatan")} onLeague={() => setScreen("liga")} onAcademy={() => setScreen("akademi")} onDerby={() => setScreen("derby")} />;
 }

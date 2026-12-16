@@ -67,6 +67,7 @@ Taktikmu tetap menentukan. Melawan otak 5 menit, tim yang bermain serba sedang h
 - **Time-out futsal** (sekali per laga, tombol T): laga membeku dan lapangan berubah menjadi papan taktik hologram. Asisten menunjukkan dari jalur mana lawan paling sering masuk, lalu menawarkan tiga rencana lengkap dengan panah pergerakan. Analisisnya dihitung kode dari catatan laga, bukan dikarang AI.
 - **Konferensi pers setelah laga**: tiga wartawan dari media parodi bertanya tentang hal yang benar-benar terjadi, misalnya skor, time-out atau instruksimu, dan pemain terbaik. Jawabanmu, termasuk yang kamu ketik sendiri, dikutip di koran liga keesokan harinya.
 - **Adu penalti** setelah laga seri (laga persahabatan dan Akademi): kamu membidik titik di gawang lalu menghentikan meteran tenaga, dan saat lawan menendang kamu jadi kipernya. Kiper AI membaca kebiasaanmu: kalau kamu sering menendang ke pojok yang sama, ia makin sering menebak ke sana.
+- **Derby online**: dua pelatih di dua perangkat, tanpa akun dan tanpa server laga. Kedua pemain bertukar kode undangan dan kode balasan lewat chat, lalu browser tersambung langsung (WebRTC; server STUN publik Google hanya dipakai untuk menemukan alamat jaringan). Simulasinya deterministik, jadi yang dikirim hanya perintah pelatih beserta langkah simulasi tempat perintah itu berlaku. Tuan rumah memberi detak waktu, dan sidik jari kondisi laga dicocokkan berkala: kalau berbeda, kondisi disalin ulang dari tuan rumah (`src/online/`, diuji di `scripts/test-derby.ts` dengan latensi tiruan). Jaringan yang memblokir sambungan langsung (sebagian Wi-Fi kampus atau kantor) belum didukung karena butuh server relay.
 - **Kartu momen**: setiap gol difoto dari kamera siaran lalu diolah menjadi kartu bergaya komik 1080 x 1350 (pencetak gol, menit, skor, lambang klub). Di HP langsung terbuka menu bagikan, di komputer diunduh.
 - **Upacara masuk lapangan**: kamera drone, pemain keluar dari terowongan, perkenalan susunan pemain, lalu kembang api. Bisa dilewati, atau dimatikan untuk seterusnya.
 - **Grafis menyesuaikan perangkat.** Ada tiga tingkat, dan turun otomatis jika gambar tersendat. Di GPU bawaan Intel UHD, tingkat sedang berjalan 37 fps dan tingkat ringan 67 fps.
@@ -82,6 +83,10 @@ Taktikmu tetap menentukan. Melawan otak 5 menit, tim yang bermain serba sedang h
 | Adu penalti | Kartu momen |
 |---|---|
 | ![Adu penalti: kiper melompat menebak arah](docs/penalti.jpg) | ![Kartu momen gol](docs/kartu.jpg) |
+
+| Derby online: time-out diminta lawan |
+|---|
+| ![Derby online, papan time-out di layar tuan rumah](docs/derby.jpg) |
 
 | Instruksi pelatih | Kiper menangkap bola |
 |---|---|

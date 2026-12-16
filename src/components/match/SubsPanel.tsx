@@ -1,5 +1,7 @@
 "use client";
 
+import type { TeamId } from "@/sim/types";
+
 import { useState } from "react";
 import type { MatchInfo } from "@/game/matchInfo";
 import { overall, type PlayerProfile } from "@/game/teams";
@@ -15,6 +17,8 @@ interface Props {
   info: MatchInfo;
   hud: HudData;
   bench: BenchPlayer[];
+  /** Tim yang dilatih pemain di layar ini. */
+  team: TeamId;
   onSub: (outId: string, inId: string) => void;
   onClose: () => void;
 }
@@ -29,9 +33,9 @@ function StaminaBar({ value }: { value: number }) {
 }
 
 /** Pergantian pemain: pilih pemain di lapangan yang keluar, lalu pemain cadangan yang masuk. */
-export default function SubsPanel({ info, hud, bench, onSub, onClose }: Props) {
+export default function SubsPanel({ info, hud, bench, team, onSub, onClose }: Props) {
   const [outId, setOutId] = useState<string | null>(null);
-  const onField = hud.onField.filter((p) => p.team === "home");
+  const onField = hud.onField.filter((p) => p.team === team);
   const outPlayer = onField.find((p) => p.id === outId);
 
   return (
@@ -88,7 +92,7 @@ export default function SubsPanel({ info, hud, bench, onSub, onClose }: Props) {
         </div>
       </div>
       <div className="border-t border-line px-4 py-2 text-xs text-muted">
-        Bisa juga lewat Asisten Pelatih, misalnya &quot;ganti nomor 9 dengan 7&quot; atau &quot;ganti yang paling capek&quot;. Tim {info.home.short} boleh
+        Bisa juga lewat Asisten Pelatih, misalnya &quot;ganti nomor 9 dengan 7&quot; atau &quot;ganti yang paling capek&quot;. Tim {info[team].short} boleh
         mengganti pemain berkali-kali (aturan futsal); stamina pemain cadangan pulih perlahan.
       </div>
     </div>

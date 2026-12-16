@@ -37,6 +37,13 @@ export class SimView {
   private goalElapsed = 0;
   /** Laju animasi tubuh pemain: 0 saat jeda, lambat saat tayangan ulang. */
   timeScale = 1;
+  /** Jumlah langkah simulasi yang sudah dijalankan (dipakai derby online). */
+  tick = 0;
+  /**
+   * Derby online: batas langkah, perintah terjadwal sebelum tiap langkah, dan pemeriksaan
+   * sesudahnya. Tanpa ini laga berjalan seperti biasa.
+   */
+  lock: { limit(): number; pace(): number; before(tick: number): void; after(tick: number): void } | null = null;
 
   constructor(seed: number, options?: MatchOptions | Partial<Record<TeamId, Tactics>>) {
     this.state = createMatch(seed, options);
@@ -122,6 +129,9 @@ export class SimView {
       return [];
     }
     if (this.timeout !== null) {
+      // Perintah "time-out selesai" juga datang lewat jadwal, pada langkah yang sama.
+      this.lock?.before(this.tick);
+      if (this.timeout === null) return [];
       this.timeout += dt;
       this.timeScale = 0;
       return [];
@@ -140,7 +150,7 @@ export class SimView {
       }
       return [];
     }
-    this.acc += dt * speed;
+    this.acc += dt * speed * (this.lock?.pace() ?? 1);
     let steps = 0;
     while (this.acc >= DT && steps < 40) {
       // Tepat sebelum sepak mula ulang, putar rekaman gol terlebih dahulu.
@@ -150,8 +160,23 @@ export class SimView {
         this.acc = 0;
         return this.takeEvents();
       }
+      if (this.lock) {
+        this.lock.before(this.tick);
+        // Perintah time-out baru saja berlaku: laga membeku sebelum langkah ini.
+        if (this.timeout !== null) {
+          this.acc = 0;
+          return this.takeEvents();
+        }
+        // Tamu derby tidak boleh mendahului detak tuan rumah: tunggu di sini.
+        if (this.tick >= this.lock.limit()) {
+          this.acc = Math.min(this.acc, DT);
+          break;
+        }
+      }
       this.stepOnce();
       this.note();
+      this.tick++;
+      this.lock?.after(this.tick);
       this.acc -= DT;
       steps++;
     }
@@ -360,6 +385,21 @@ export class SimView {
       else this.recorder.clear();
     }
     return ok;
+  }
+
+  /**
+   * Derby online: ganti seluruh kondisi laga dengan salinan dari tuan rumah (jika kedua
+   * simulasi sempat berbeda). Otak RL dan tayangan ulang yang sedang berjalan tidak ikut.
+   */
+  load(packed: string, tick: number) {
+    const next = JSON.parse(packed) as MatchState;
+    Object.assign(this.state, next, { neural: this.state.neural });
+    this.tick = tick;
+    this.eventCursor = Math.min(this.eventCursor, this.state.events.length);
+    this.noted = Math.min(this.noted, this.state.events.length);
+    this.recorder.clear();
+    this.playing = false;
+    this.snapshot();
   }
 
   /** Atur stamina satu pemain (pemain cadangan masuk dengan stamina sisa di bangku). */

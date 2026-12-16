@@ -54,7 +54,7 @@ export interface HudData {
   ceremony: number | null;
   /** Detik time-out berjalan (null = tidak), dan sisa jatah time-out tuan rumah. */
   timeout: number | null;
-  timeoutsLeft: number;
+  timeoutsLeft: Record<TeamId, number>;
   /** Adu penalti, jika sedang berlangsung atau sudah selesai. */
   penalty: PenaltyView | null;
   /** Pemain di lapangan saat ini (untuk panel pergantian pemain). */
@@ -68,7 +68,7 @@ function snapshot(view: SimView): HudData {
     t: s.t,
     ceremony: view.ceremony,
     timeout: view.timeout,
-    timeoutsLeft: view.timeoutsLeft.home,
+    timeoutsLeft: { ...view.timeoutsLeft },
     penalty: view.stage?.view() ?? null,
     phase: s.phase,
     replay: view.replay,
@@ -235,10 +235,12 @@ function CameraController({
   viewRef,
   controlsRef,
   cheerRef,
+  me,
 }: {
   viewRef: RefObject<SimView>;
   controlsRef: RefObject<Controls>;
   cheerRef: RefObject<Cheer>;
+  me: TeamId;
 }) {
   const cam = useRef({ look: new Vector3(), pos: new Vector3(0, 18, 30) });
   const zoom = useRef(0);
@@ -337,11 +339,12 @@ function CameraController({
       c.pos.lerp(new Vector3(ball.x * 0.72 + side * lift * 4, 11 - lift * 2, 29 - lift * 4), k);
       c.look.lerp(new Vector3(ball.x * (0.9 + 0.06 * zoom.current) * (1 - lift) + side * lift * 9, 0.8 + lift * 5.5, (ball.y * 0.35 - (size.width < size.height ? 5 : 1)) * (1 - lift) - lift * 12), k);
     } else if (mode === "pelatih") {
-      // Dari balik punggung pelatih tuan rumah: pemain mengambil posisi di pinggir lapangan.
-      const x = COACH_X.home;
+      // Dari balik punggung pelatih kita: pemain mengambil posisi di pinggir lapangan.
+      const x = COACH_X[me];
+      const sgn = me === "home" ? 1 : -1;
       // Layar tegak lebih sempit: kamera mundur dan lebih sedikit menoleh agar pelatihnya tetap terlihat.
       const tall = size.width < size.height;
-      c.pos.lerp(new Vector3(x + (tall ? 0.35 : 0.95) + ball.x * 0.02, tall ? 2.9 : 2.75, -(HALF_WIDTH + (tall ? 5 : 4.1))), k);
+      c.pos.lerp(new Vector3(x + sgn * (tall ? 0.35 : 0.95) + ball.x * 0.02, tall ? 2.9 : 2.75, -(HALF_WIDTH + (tall ? 5 : 4.1))), k);
       c.look.lerp(new Vector3(x + (ball.x - x) * (tall ? 0.22 : 0.55), tall ? 1.2 : 0.9, -HALF_WIDTH * 0.2 + ball.y * 0.3), k);
     } else {
       // Kamera atas: seperti papan taktik.
@@ -410,6 +413,10 @@ function FreeCamera({ viewRef, controlsRef }: { viewRef: RefObject<SimView>; con
 interface Props {
   /** Simulasi dibuat oleh MatchApp agar panel pelatih juga bisa mengubah taktik & mengganti pemain. */
   view: SimView;
+  /** Tim yang dilatih pemain di layar ini (derby online: tamu melatih tim tandang). */
+  me: TeamId;
+  /** Waktu teriakan terakhir pelatih lawan (derby online). */
+  themShoutRef: RefObject<number>;
   controlsRef: RefObject<Controls>;
   onHud: (d: HudData) => void;
   onBall: (kind: BallSound, power: number) => void;
@@ -423,7 +430,7 @@ interface Props {
   rosterVersion: number;
 }
 
-function MatchScene({ view, controlsRef, onHud, onBall, shoutRef, boardRef, onPhoto, looks, stadium }: Props) {
+function MatchScene({ view, controlsRef, onHud, onBall, shoutRef, themShoutRef, me, boardRef, onPhoto, looks, stadium }: Props) {
   const viewRef = useRef(view);
   const fanColors = useMemo(
     () => ({ home: [looks.home.shirt, looks.home.shorts] as [string, string], away: [looks.away.shirt, looks.away.shorts] as [string, string] }),
@@ -472,7 +479,7 @@ function MatchScene({ view, controlsRef, onHud, onBall, shoutRef, boardRef, onPh
       <Suspense fallback={null}>
         <Pitch preset={stadium} viewRef={viewRef} cheerRef={cheerRef} teamColors={teamColors} />
         <Stadium cheerRef={cheerRef} viewRef={viewRef} preset={stadium} colors={fanColors} crests={crests} quality={quality} />
-        <Coaches shoutRef={shoutRef} viewRef={viewRef} cheerRef={cheerRef} neon={stadium.neon} bench={stadium.shape === "arena" ? 0.75 : 0.3} />
+        <Coaches shouts={me === "home" ? { home: shoutRef, away: themShoutRef } : { home: themShoutRef, away: shoutRef }} viewRef={viewRef} cheerRef={cheerRef} neon={stadium.neon} bench={stadium.shape === "arena" ? 0.75 : 0.3} />
         {view.state.players.map((p, i) => (
           // Batas sendiri-sendiri: pemain pengganti yang wajahnya belum termuat tidak membuat stadion ikut hilang.
           <Suspense key={p.id} fallback={null}>
@@ -485,10 +492,10 @@ function MatchScene({ view, controlsRef, onHud, onBall, shoutRef, boardRef, onPh
       </Suspense>
       <Ball3D viewRef={viewRef} controlsRef={controlsRef} />
       <BallMarker viewRef={viewRef} colors={ballColors} />
-      <Replies viewRef={viewRef} shoutRef={shoutRef} />
+      <Replies viewRef={viewRef} shoutRef={shoutRef} team={me} />
       <TimeoutBoard viewRef={viewRef} boardRef={boardRef} colors={ballColors} />
 
-      <CameraController viewRef={viewRef} controlsRef={controlsRef} cheerRef={cheerRef} />
+      <CameraController viewRef={viewRef} controlsRef={controlsRef} cheerRef={cheerRef} me={me} />
       <FreeCamera viewRef={viewRef} controlsRef={controlsRef} />
       <Effects quality={quality} />
       <MomentCamera viewRef={viewRef} onPhoto={onPhoto} />

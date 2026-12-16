@@ -196,6 +196,10 @@ interface Props {
   analysis: { text: string; source: "ai" | "kode" } | null;
   /** Kosong untuk laga liga (tidak bisa diulang). */
   onRematch?: () => void;
+  /** Tim yang dilatih pemain di layar ini. */
+  me: TeamId;
+  /** Derby online: laga tidak bisa dijeda atau dipercepat (kedua layar harus sama). */
+  online?: boolean;
   onExit: () => void;
   /** Tombol buka-tutup asisten, hanya tampil di layar kecil. */
   showCoach: boolean;
@@ -277,13 +281,15 @@ export default function Hud(props: Props) {
       {hud.phase !== "fulltime" && !props.inTimeout && (
         <div className="absolute inset-x-0 bottom-3 flex overflow-x-auto px-2 md:bottom-5">
           <div className="mx-auto flex shrink-0 items-stretch whitespace-nowrap glass divide-x divide-white/10">
-            <button onClick={() => setControls({ ...controls, paused: !controls.paused })} className={`${btn} w-24 ${controls.paused ? on : off}`}>
-              {controls.paused ? "Main" : "Jeda"}
-            </button>
+            {!props.online && (
+              <button onClick={() => setControls({ ...controls, paused: !controls.paused })} className={`${btn} w-24 ${controls.paused ? on : off}`}>
+                {controls.paused ? "Main" : "Jeda"}
+              </button>
+            )}
             <button onClick={() => props.setShowCoach(!props.showCoach)} className={`${btn} md:hidden ${props.showCoach ? on : off}`}>
               Asisten
             </button>
-            <div className="flex">
+            <div className={props.online ? "hidden" : "flex"}>
               {[1, 2, 4].map((sp) => (
                 <button key={sp} onClick={() => setControls({ ...controls, speed: sp })} className={`${btn} w-12 ${controls.speed === sp ? on : off}`}>
                   {sp}x
@@ -299,8 +305,8 @@ export default function Hud(props: Props) {
             </div>
             <button
               onClick={props.onTimeout}
-              disabled={hud.timeoutsLeft < 1 || hud.phase !== "play" || hud.replay !== "off"}
-              title={hud.timeoutsLeft < 1 ? "Jatah time-out sudah dipakai" : "Hentikan laga 60 detik dan buka papan taktik (tombol T)"}
+              disabled={hud.timeoutsLeft[props.me] < 1 || hud.phase !== "play" || hud.replay !== "off"}
+              title={hud.timeoutsLeft[props.me] < 1 ? "Jatah time-out sudah dipakai" : "Hentikan laga 60 detik dan buka papan taktik (tombol T)"}
               className={`${btn} text-[#3fe8ff] hover:bg-[#3fe8ff]/15 disabled:cursor-not-allowed disabled:opacity-35`}
             >
               Time-out

@@ -5,6 +5,7 @@
 import { useFrame } from "@react-three/fiber";
 import { type RefObject, useEffect, useMemo, useRef } from "react";
 import { CanvasTexture, type Group, type Sprite, SRGBColorSpace } from "three";
+import type { TeamId } from "@/sim/types";
 import type { SimView } from "./simView";
 
 const WORDS = ["SIAP!", "GAS!", "OKE, COACH!", "BERES!", "AYO!"];
@@ -44,7 +45,7 @@ function bubble(word: string): CanvasTexture {
   return t;
 }
 
-export default function Replies({ viewRef, shoutRef }: { viewRef: RefObject<SimView>; shoutRef: RefObject<number> }) {
+export default function Replies({ viewRef, shoutRef, team }: { viewRef: RefObject<SimView>; shoutRef: RefObject<number>; team: TeamId }) {
   const group = useRef<Group>(null);
   const textures = useMemo(() => WORDS.map(bubble), []);
   useEffect(() => () => textures.forEach((t) => t.dispose()), [textures]);
@@ -59,7 +60,7 @@ export default function Replies({ viewRef, shoutRef }: { viewRef: RefObject<SimV
     if (!g.visible) return;
     if (pick.current.at !== at) {
       // Tiga pemain lapangan tuan rumah menyahut dengan kata yang berbeda-beda.
-      const home = view.state.players.map((p, i) => ({ p, i })).filter(({ p }) => p.team === "home" && p.role !== "GK");
+      const home = view.state.players.map((p, i) => ({ p, i })).filter(({ p }) => p.team === team && p.role !== "GK");
       pick.current = { at, who: home.map((x) => x.i).slice(0, 3) };
       g.children.forEach((o, k) => {
         const m = (o as Sprite).material;

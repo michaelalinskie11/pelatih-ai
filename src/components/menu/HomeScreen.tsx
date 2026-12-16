@@ -12,6 +12,7 @@ interface Props {
   onFriendly: () => void;
   onLeague: () => void;
   onAcademy: () => void;
+  onDerby: () => void;
 }
 
 function leagueStatus(league: League | null): string {
@@ -22,7 +23,7 @@ function leagueStatus(league: League | null): string {
   return `${name}, pekan ${league.round + 1} dari ${league.fixtures.length}${league.round ? `, peringkat ${position}` : ""}.`;
 }
 
-export default function HomeScreen({ league, onFriendly, onLeague, onAcademy }: Props) {
+export default function HomeScreen({ league, onFriendly, onLeague, onAcademy, onDerby }: Props) {
   // Klub yang tampil di panggung: milikmu di liga, atau pilihan acak setiap kunjungan.
   const [shown, setShown] = useState(() => league?.teamId ?? TEAMS[Math.floor(Math.random() * TEAMS.length)].id);
   const team = teamById(shown);
@@ -61,6 +62,10 @@ export default function HomeScreen({ league, onFriendly, onLeague, onAcademy }: 
               <button onClick={onAcademy} className="glass px-5 py-4 text-left transition hover:bg-white/15">
                 <div className="font-display text-2xl font-bold uppercase leading-none">Akademi AI</div>
                 <p className="mt-2 hidden text-sm text-paper/70 sm:block">Lawan tim yang belajar futsal sendiri dari nol.</p>
+              </button>
+              <button onClick={onDerby} className="glass col-span-2 flex items-center justify-between gap-3 px-5 py-3 text-left transition hover:bg-white/15">
+                <div className="font-display text-2xl font-bold uppercase leading-none">Derby online</div>
+                <p className="text-sm text-paper/70">Dua pelatih, dua perangkat: tantang temanmu.</p>
               </button>
             </div>
           </div>

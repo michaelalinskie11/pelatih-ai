@@ -133,12 +133,12 @@ function TechnicalArea({ neon, bench }: { neon: [string, string]; bench: number 
 /** Posisi pelatih di sepanjang garis; dipakai juga oleh kamera Pelatih. */
 export const COACH_X: Record<TeamId, number> = { home: -3.4, away: 3.4 };
 
-export default function Coaches({ shoutRef, viewRef, cheerRef, neon, bench }: { shoutRef: RefObject<number>; viewRef: RefObject<SimView>; cheerRef: RefObject<Cheer>; neon: [string, string]; /** Tinggi lantai bangku cadangan. */ bench: number }) {
+export default function Coaches({ shouts, viewRef, cheerRef, neon, bench }: { shouts: Record<TeamId, RefObject<number>>; viewRef: RefObject<SimView>; cheerRef: RefObject<Cheer>; neon: [string, string]; /** Tinggi lantai bangku cadangan. */ bench: number }) {
   return (
     <group>
       <TechnicalArea neon={neon} bench={bench} />
-      <Coach model={0} team="home" x={COACH_X.home} shoutRef={shoutRef} viewRef={viewRef} cheerRef={cheerRef} />
-      <Coach model={2} team="away" x={COACH_X.away} viewRef={viewRef} cheerRef={cheerRef} />
+      <Coach model={0} team="home" x={COACH_X.home} shoutRef={shouts.home} viewRef={viewRef} cheerRef={cheerRef} />
+      <Coach model={2} team="away" x={COACH_X.away} shoutRef={shouts.away} viewRef={viewRef} cheerRef={cheerRef} />
     </group>
   );
 }

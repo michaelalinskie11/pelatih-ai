@@ -16,7 +16,9 @@ import {
   toPlayerInput,
 } from "@/game/teams";
 import type { NeuralBrain } from "@/sim/neural";
-import type { TeamId } from "@/sim/types";
+import type { Tactics, TeamId } from "@/sim/types";
+import { type Command, Lockstep, packState, type Role, stateHash } from "@/online/lockstep";
+import type { LinkStatus, PeerLink } from "@/online/link";
 import CoachPanel, { type CoachMessage } from "./coach/CoachPanel";
 import { Broadcaster } from "./match/broadcaster";
 import ComicShout, { type ComicMoment } from "./match/ComicShout";
@@ -71,6 +73,8 @@ interface Props {
   onFinish?: (result: { us: number; them: number; scorers: string[] }) => void;
   /** Laga liga: kutipan konferensi pers untuk koran pekan ini. */
   onPress?: (press: { headline: string; quote: string }) => void;
+  /** Derby online: sambungan ke pelatih lain. Tuan rumah melatih tim kandang, tamu tim tandang. */
+  online?: { link: PeerLink; role: Role };
 }
 
 export default function MatchApp({
@@ -80,11 +84,15 @@ export default function MatchApp({
   onFinish,
   onPress,
   neural,
+  online,
 }: Props) {
   const info = useMemo(() => matchInfo(setup), [setup]);
   const stadium = stadiumById(setup.stadiumId);
   const style = opponentStyle(setup.away.styleId);
   const duration = setup.minutes * 60;
+  // Tim yang dilatih pemain di layar ini, dan lawannya.
+  const me: TeamId = online?.role === "guest" ? "away" : "home";
+  const them: TeamId = me === "home" ? "away" : "home";
 
   const [round, setRound] = useState(0); // naik saat "Main lagi"
   const view = useMemo(() => {
@@ -102,13 +110,16 @@ export default function MatchApp({
       neural,
     });
     // Upacara masuk lapangan hanya sebelum laga pertama, dan bisa dimatikan pemain.
-    if (round === 0 && ceremonyWanted()) v.startCeremony();
+    if (round === 0 && !online && ceremonyWanted()) v.startCeremony();
     return v;
-  }, [info, setup, seed, round, duration, style, neural]);
+  }, [info, setup, seed, round, duration, style, neural, online]);
 
-  const [guideOpen, closeGuide] = useFirstMatchGuide();
+  const [guideWanted, closeGuide] = useFirstMatchGuide();
+  // Derby tidak bisa dijeda, jadi panduan laga pertama tidak ditampilkan di sana.
+  const guideOpen = guideWanted && !online;
   const [controls, setControls] = useState<Controls>({
-    paused: false,
+    // Derby: tuan rumah menunggu sampai stadion di perangkat tamu selesai dimuat.
+    paused: online?.role === "host",
     speed: 1,
     camera: "tv",
   });
@@ -136,6 +147,13 @@ export default function MatchApp({
     source: "ai" | "kode";
   } | null>(null);
 
+  // Derby online: penjadwal perintah dan teriakan pelatih lawan.
+  const lockRef = useRef<Lockstep | null>(null);
+  const themShoutRef = useRef(0);
+  const [linkStatus, setLinkStatus] = useState<LinkStatus>(online?.link.status ?? "tersambung");
+  const [theirShout, setTheirShout] = useState<{ word: string; id: number } | null>(null);
+  const [theirNews, setTheirNews] = useState<{ text: string; id: number } | null>(null);
+
   const controlsRef = useRef(controls);
   useEffect(() => {
     controlsRef.current = controls;
@@ -161,14 +179,14 @@ export default function MatchApp({
       const el = e.target as HTMLElement | null;
       if (el && ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)) return;
       if (e.code === "KeyT") callTimeoutRef.current();
-      if (e.code === "Space") {
+      if (e.code === "Space" && !online) {
         e.preventDefault();
         setControls((c) => ({ ...c, paused: !c.paused }));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [online]);
 
   // ---------------- Suara stadion ----------------
   const [sound, setSound] = useState(true);
@@ -300,6 +318,8 @@ export default function MatchApp({
   const hideComic = useCallback(() => setComic(null), []);
   function shout(text: string) {
     const what = shoutFor(text);
+    // Derby: pelatih lawan ikut melihat (dan mendengar) teriakanmu, tapi bukan isi instruksinya.
+    online?.link.send({ k: "teriak", word: what.word });
     shoutRef.current = performance.now();
     setComic((c) => ({
       id: (c?.id ?? 0) + performance.now(),
@@ -329,20 +349,35 @@ export default function MatchApp({
     return Math.min(1, b.stamina + (view.state.t - b.since) * BENCH_RECOVERY);
   };
 
-  /** Lakukan pergantian. Mengembalikan nama pemain keluar/masuk, atau null jika gagal. */
+  /**
+   * Minta pergantian. Mengembalikan nama pemain keluar/masuk, atau null jika gagal.
+   * Di derby online pergantian dijadwalkan lewat jaringan dan baru berlaku sesaat kemudian.
+   */
   function doSub(
     team: TeamId,
     outSimId: string,
     inProfileId: string,
   ): { out: string; in: string } | null {
-    const squad = info[team].team.squad;
-    const incoming = squad.find((p) => p.id === inProfileId);
+    const incoming = info[team].team.squad.find((p) => p.id === inProfileId);
+    const outProfile = playerFromSimId(info, outSimId);
+    if (!incoming || !outProfile || !view.state.players.some((p) => p.id === outSimId)) return null;
+    const c: Command = { op: "ganti", team, out: outSimId, in: inProfileId, stamina: benchStaminaOf(incoming.id) };
+    if (online) {
+      lockRef.current?.command(c);
+      return { out: outProfile.name, in: incoming.name };
+    }
+    return applySub(c);
+  }
+
+  /** Jalankan pergantian di simulasi (langsung, atau saat jadwalnya tiba di derby). */
+  function applySub(c: Extract<Command, { op: "ganti" }>): { out: string; in: string } | null {
+    const { team, out: outSimId } = c;
+    const incoming = info[team].team.squad.find((p) => p.id === c.in);
     const outProfile = playerFromSimId(info, outSimId);
     const outPlayer = view.state.players.find((p) => p.id === outSimId);
     if (!incoming || !outProfile || !outPlayer) return null;
-    const stamina = benchStaminaOf(incoming.id);
     if (!view.substitute(outSimId, toPlayerInput(incoming))) return null;
-    view.setStamina(`${team}-${incoming.number}`, stamina);
+    view.setStamina(`${team}-${incoming.number}`, c.stamina);
     log.current.benchStamina.delete(incoming.id);
     log.current.benchStamina.set(outProfile.id, {
       stamina: outPlayer.stamina,
@@ -380,8 +415,10 @@ export default function MatchApp({
     onHudExtra.current = (d: HudData) => {
       // Stamina pemain cadangan untuk ditampilkan di panel pergantian.
       const values: Record<string, number> = {};
-      for (const id of benches.home) values[id] = benchStaminaOf(id);
+      for (const id of benches[me]) values[id] = benchStaminaOf(id);
       setBenchStamina(values);
+      // Derby: kedua tim dilatih manusia, tidak ada pergantian otomatis.
+      if (online) return;
 
       // Lawan (AI) juga mengganti pemain yang kelelahan, paling sering sekali per 25 detik.
       if (d.phase !== "play" || d.t - log.current.lastAiSub < 25) return;
@@ -403,36 +440,52 @@ export default function MatchApp({
   const boardRef = useRef<BoardState>({ plan: null, findings: [] });
   const [advice, setAdvice] = useState<TimeoutAdvice | null>(null);
   const inTimeout = hud?.timeout != null;
+  // Derby: siapa yang meminta time-out (dialah yang mengakhirinya).
+  const timeoutCaller = useRef<TeamId>("home");
+  const [theirTimeout, setTheirTimeout] = useState(false);
   function callTimeout() {
-    if (!view.callTimeout("home")) return;
+    if (online) {
+      if (view.timeout === null && view.timeoutsLeft[me] > 0) lockRef.current?.command({ op: "timeout", team: me });
+      return;
+    }
+    if (!view.callTimeout(me)) return;
+    openAdvice(me);
+  }
+  /** Buka papan taktik untuk tim kita (di derby, juga saat lawan yang meminta time-out). */
+  function openAdvice(caller: TeamId) {
+    timeoutCaller.current = caller;
+    setTheirTimeout(caller !== me);
     const s = view.state;
+    // Saran time-out dihitung dari sudut pandang tim yang menyerang ke kanan; tim tandang dicerminkan.
+    const flip = me === "home" ? 1 : -1;
+    const at = (p: { x: number; y: number }) => ({ ...p, x: p.x * flip, y: p.y * flip });
     const a = adviseTimeout({
       t: s.t,
       duration,
-      score: { us: s.stats.home.goals, them: s.stats.away.goals },
-      tactics: s.tactics.home,
-      opponentStyle: neural?.away ? "akademi-ai" : setup.away.styleId,
-      shotsAgainst: view.shots.filter((x) => x.team === "away"),
-      shotsFor: view.shots.filter((x) => x.team === "home"),
-      dangerTime: view.danger.home,
+      score: { us: s.stats[me].goals, them: s.stats[them].goals },
+      tactics: s.tactics[me],
+      opponentStyle: online ? "pelatih-manusia" : neural?.away ? "akademi-ai" : setup.away.styleId,
+      shotsAgainst: view.shots.filter((x) => x.team === them).map(at),
+      shotsFor: view.shots.filter((x) => x.team === me).map(at),
+      dangerTime: view.danger[me],
       possession: {
-        us: s.stats.home.possession,
-        them: s.stats.away.possession,
+        us: s.stats[me].possession,
+        them: s.stats[them].possession,
       },
-      steals: { us: s.stats.home.steals, them: s.stats.away.steals },
+      steals: { us: s.stats[me].steals, them: s.stats[them].steals },
       players: s.players
-        .filter((p) => p.team === "home")
+        .filter((p) => p.team === me)
         .map((p) => ({
           id: p.id,
           name: playerFromSimId(info, p.id)?.name ?? p.name,
           number: p.number,
           role: p.role,
           stamina: p.stamina,
-          x: p.pos.x,
-          y: p.pos.y,
+          x: p.pos.x * flip,
+          y: p.pos.y * flip,
         })),
     });
-    boardRef.current = { plan: a.plans[0] ?? null, findings: a.findings };
+    boardRef.current = { plan: a.plans[0] ?? null, findings: a.findings, side: flip };
     setAdvice(a);
     setShowCoach(false);
     setShowSubs(false);
@@ -444,15 +497,18 @@ export default function MatchApp({
   }, []);
   function pickPlan(p: Plan | null) {
     boardRef.current = { ...boardRef.current, plan: p };
+    const mine = !online || timeoutCaller.current === me;
     // Papan tetap tampil sebentar dengan rencana terpilih, lalu laga berlanjut.
     setTimeout(() => {
-      view.endTimeout();
       setAdvice(null);
-      audioRef.current?.whistle(1);
+      if (!online) {
+        view.endTimeout();
+        audioRef.current?.whistle(1);
+      } else if (mine) lockRef.current?.command({ op: "timeout-selesai" });
       if (!p) return;
-      if (neural?.home) return;
-      const before = view.state.tactics.home;
-      view.setTactics("home", p.tactics);
+      if (neural?.[me]) return;
+      const before = view.state.tactics[me];
+      setTactics(me, p.tactics);
       pushMessage({ from: "pelatih", text: `Time-out: ${p.title}` });
       const changes = (Object.keys(p.tactics) as (keyof typeof p.tactics)[])
         .filter((k) => Math.abs(p.tactics[k] - before[k]) > 0.05)
@@ -466,8 +522,8 @@ export default function MatchApp({
         ),
       );
       if (p.sub) {
-        const incoming = bestBench("home", p.sub);
-        const done = incoming && doSub("home", p.sub, incoming.id);
+        const incoming = bestBench(me, p.sub);
+        const done = incoming && doSub(me, p.sub, incoming.id);
         if (done) stick([`${done.in} masuk!`]);
       }
       log.current.instructions.push({
@@ -480,7 +536,7 @@ export default function MatchApp({
           )
           .join(", "),
       });
-    }, 1400);
+    }, mine ? 1400 : 300);
   }
   // Time-out habis tanpa pilihan: laga berlanjut apa adanya.
   useEffect(() => {
@@ -489,6 +545,12 @@ export default function MatchApp({
   });
 
   // ---------------- Asisten Pelatih ----------------
+  /** Ubah taktik satu tim: langsung, atau dijadwalkan lewat jaringan di derby. */
+  function setTactics(team: TeamId, tactics: Tactics) {
+    if (online) lockRef.current?.command({ op: "taktik", team, tactics });
+    else view.setTactics(team, tactics);
+  }
+
   function pushMessage(m: Omit<CoachMessage, "id">) {
     setMessages((list) => [...list, { ...m, id: ++log.current.msgId }]);
   }
@@ -498,13 +560,13 @@ export default function MatchApp({
     if (!cmd) return false;
     shout(text);
     pushMessage({ from: "pelatih", text });
-    const home = view.state.players.filter((p) => p.team === "home");
+    const ours = view.state.players.filter((p) => p.team === me);
     const out =
       cmd.outNumber === "capek"
-        ? home
+        ? ours
             .filter((p) => p.role !== "GK")
             .sort((a, b) => a.stamina - b.stamina)[0]
-        : home.find((p) => p.number === cmd.outNumber);
+        : ours.find((p) => p.number === cmd.outNumber);
     if (!out) {
       pushMessage({
         from: "asisten",
@@ -521,10 +583,10 @@ export default function MatchApp({
       return true;
     }
     const incoming = cmd.inNumber
-      ? benches.home
-          .map((id) => info.home.team.squad.find((p) => p.id === id)!)
+      ? benches[me]
+          .map((id) => info[me].team.squad.find((p) => p.id === id)!)
           .find((p) => p?.number === cmd.inNumber)
-      : bestBench("home", out.id);
+      : bestBench(me, out.id);
     if (!incoming) {
       pushMessage({
         from: "asisten",
@@ -534,7 +596,7 @@ export default function MatchApp({
       });
       return true;
     }
-    const done = doSub("home", out.id, incoming.id);
+    const done = doSub(me, out.id, incoming.id);
     pushMessage({
       from: "asisten",
       text: done
@@ -554,7 +616,7 @@ export default function MatchApp({
 
   async function sendInstruction(text: string): Promise<boolean> {
     if (handleSubCommand(text)) return true;
-    if (neural?.home) {
+    if (neural?.[me]) {
       pushMessage({ from: "pelatih", text });
       pushMessage({
         from: "asisten",
@@ -569,19 +631,19 @@ export default function MatchApp({
     pushMessage({ from: "pelatih", text });
     try {
       const result = await postJson<{
-        tactics: typeof s.tactics.home;
+        tactics: Tactics;
         changes: NonNullable<CoachMessage["changes"]>;
         reply: string;
       }>("/api/coach", {
         instruction: text,
-        teamId: info.home.team.id,
-        rivalId: info.away.team.id,
-        current: s.tactics.home,
+        teamId: info[me].team.id,
+        rivalId: info[them].team.id,
+        current: s.tactics[me],
         opponentId: setup.away.styleId,
         minute: Math.round((s.t / duration) * 40),
-        score: { us: s.stats.home.goals, them: s.stats.away.goals },
+        score: { us: s.stats[me].goals, them: s.stats[them].goals },
       });
-      view.setTactics("home", result.tactics);
+      setTactics(me, result.tactics);
       stick(
         result.changes.map(
           (c) =>
@@ -680,8 +742,8 @@ export default function MatchApp({
     postJson<{ text: string; source: "ai" | "kode" }>("/api/commentary", {
       kind: "fulltime",
       opponentId: setup.away.styleId,
-      us: summary("home"),
-      them: summary("away"),
+      us: summary(me),
+      them: summary(them),
       instructions: log.current.instructions,
     })
       .then((r) => setAnalysis({ text: r.text, source: r.source }))
@@ -691,7 +753,76 @@ export default function MatchApp({
           source: "kode",
         }),
       );
-  }, [hud, info, setup.away.styleId]);
+  }, [hud, info, setup.away.styleId, me, them]);
+
+  // ---------------- Derby online ----------------
+  // Perintah terjadwal dijalankan di kedua browser pada langkah simulasi yang sama.
+  const applyRef = useRef<(c: Command) => void>(() => {});
+  useEffect(() => {
+    applyRef.current = (c: Command) => {
+      const news = (text: string) => setTheirNews({ text, id: performance.now() });
+      if (c.op === "taktik") {
+        view.setTactics(c.team, c.tactics);
+        if (c.team === them) news("Pelatih lawan mengubah taktik");
+      } else if (c.op === "ganti") {
+        const done = applySub(c);
+        if (done && c.team === them) news(`Lawan: ${done.in} masuk, ${done.out} keluar`);
+      } else if (c.op === "timeout") {
+        if (view.callTimeout(c.team)) openAdvice(c.team);
+      } else {
+        view.endTimeout();
+        setAdvice(null);
+        setTheirTimeout(false);
+        audioRef.current?.whistle(1);
+      }
+    };
+  });
+  useEffect(() => {
+    if (!online) return;
+    const lock = new Lockstep(
+      online.role,
+      (w) => online.link.send(w),
+      (c) => applyRef.current(c),
+      (state, tick) => {
+        view.load(state, tick);
+        setRosterVersion((v) => v + 1);
+      },
+      () => stateHash(view.state),
+      () => packState(view.state),
+    );
+    view.lock = lock;
+    lockRef.current = lock;
+    const offMessage = online.link.onMessage((w) => {
+      if (w.k === "siap") setControls((c) => ({ ...c, paused: false }));
+      else if (w.k === "teriak") {
+        themShoutRef.current = performance.now();
+        setTheirShout({ word: w.word, id: performance.now() });
+      } else if (w.k === "keluar") setLinkStatus("terputus");
+      else lock.receive(w);
+    });
+    const offStatus = online.link.onStatus(setLinkStatus);
+    return () => {
+      offMessage();
+      offStatus();
+      view.lock = null;
+      lockRef.current = null;
+    };
+  }, [view, online]);
+  // Tamu: beri tahu tuan rumah begitu stadion siap, supaya sepak mula bersamaan.
+  const toldReady = useRef(false);
+  useEffect(() => {
+    if (!online || online.role !== "guest" || !hud || toldReady.current) return;
+    toldReady.current = true;
+    online.link.send({ k: "siap" });
+  }, [online, hud]);
+  useEffect(() => {
+    if (!theirShout && !theirNews) return;
+    const t = setTimeout(() => {
+      setTheirShout(null);
+      setTheirNews(null);
+    }, 2800);
+    return () => clearTimeout(t);
+  }, [theirShout, theirNews]);
 
   // ---------------- Kartu momen ----------------
   const [moments, setMoments] = useState<Moment[]>([]);
@@ -783,12 +914,12 @@ export default function MatchApp({
     const total = hud.stats.home.possession + hud.stats.away.possession || 1;
     setPress({
       us: {
-        id: info.home.team.id,
-        name: info.home.name,
-        short: info.home.short,
+        id: info[me].team.id,
+        name: info[me].name,
+        short: info[me].short,
       },
-      them: { name: info.away.name },
-      score: { us: hud.score.home, them: hud.score.away },
+      them: { name: info[them].name },
+      score: { us: hud.score[me], them: hud.score[them] },
       instruction: instruction
         ? { minute: instruction.minute + 1, text: instruction.text }
         : null,
@@ -802,13 +933,13 @@ export default function MatchApp({
         star && hud.best
           ? {
               name: star.name,
-              ours: hud.best.player.startsWith("home-"),
+              ours: hud.best.player.startsWith(`${me}-`),
               desc: describeStandout(hud.best),
             }
           : null,
-      possession: Math.round((hud.stats.home.possession / total) * 100),
-      shots: hud.stats.home.shots,
-      opponentStyle: neural?.away ? "otak AI" : style.name,
+      possession: Math.round((hud.stats[me].possession / total) * 100),
+      shots: hud.stats[me].shots,
+      opponentStyle: online ? "pelatih tamu" : neural?.away ? "otak AI" : style.name,
       seed: seed + round * 31,
     });
   }
@@ -856,8 +987,8 @@ export default function MatchApp({
     [info],
   );
 
-  const benchList = benches.home
-    .map((id) => info.home.team.squad.find((p) => p.id === id)!)
+  const benchList = benches[me]
+    .map((id) => info[me].team.squad.find((p) => p.id === id)!)
     .filter(Boolean)
     .map((profile) => ({ profile, stamina: benchStamina[profile.id] ?? 1 }));
 
@@ -871,6 +1002,8 @@ export default function MatchApp({
           onHud={onHud}
           onBall={onBall}
           shoutRef={shoutRef}
+          themShoutRef={themShoutRef}
+          me={me}
           boardRef={boardRef}
           onPhoto={onPhoto}
           looks={looks}
@@ -889,7 +1022,7 @@ export default function MatchApp({
       {inTimeout && advice && hud && (
         <TimeoutPanel
           advice={advice}
-          current={hud.tactics.home}
+          current={hud.tactics[me]}
           elapsed={hud.timeout ?? 0}
           onHover={hoverPlan}
           onPick={pickPlan}
@@ -917,7 +1050,9 @@ export default function MatchApp({
           }}
           commentary={commentary}
           analysis={analysis}
-          onRematch={onFinish ? undefined : rematch}
+          onRematch={onFinish || online ? undefined : rematch}
+          me={me}
+          online={!!online}
           onExit={onExit}
           showCoach={showCoach}
           setShowCoach={setShowCoach}
@@ -930,7 +1065,7 @@ export default function MatchApp({
           onPress={openPress}
         moments={moments.length}
         onMoments={() => setGallery(true)}
-        onShootout={onFinish || hud?.penalty ? undefined : startShootout}
+        onShootout={onFinish || online || hud?.penalty ? undefined : startShootout}
           inTimeout={inTimeout}
         />
       )}
@@ -939,7 +1074,8 @@ export default function MatchApp({
           info={info}
           hud={hud}
           bench={benchList}
-          onSub={(outId, inId) => doSub("home", outId, inId)}
+          team={me}
+          onSub={(outId, inId) => doSub(me, outId, inId)}
           onClose={() => setShowSubs(false)}
         />
       )}
@@ -948,14 +1084,14 @@ export default function MatchApp({
           className={`absolute inset-x-2 bottom-[4.5rem] h-[55%] md:inset-x-auto md:bottom-24 md:right-5 md:top-5 md:block md:h-auto md:w-[360px] ${showCoach && !showSubs ? "" : "hidden"}`}
         >
           <CoachPanel
-            teamName={info.home.name}
-            accent={info.home.shirt}
-            tactics={hud.tactics.home}
+            teamName={info[me].name}
+            accent={info[me].shirt}
+            tactics={hud.tactics[me]}
             messages={messages}
             loading={coachLoading}
             error={coachError}
             disabled={hud.phase !== "play" && hud.phase !== "goal"}
-            selfTaught={!!neural?.home}
+            selfTaught={!!neural?.[me]}
             onSend={sendInstruction}
           />
         </aside>
@@ -963,13 +1099,43 @@ export default function MatchApp({
       {comic && hud && hud.phase !== "fulltime" && hud.replay !== "on" && (
         <ComicShout
           moment={comic}
-          accent={info.home.shirt}
+          accent={info[me].shirt}
           onDone={hideComic}
         />
       )}
       {toast > 0 && hud?.phase !== "fulltime" && (
         <div key={toast} className="font-display animate-slide-in pointer-events-none absolute bottom-24 left-5 z-10 border-l-4 border-signal bg-ink/90 px-4 py-2 text-sm font-bold uppercase tracking-wide">
           Momen gol tersimpan · bagikan di akhir laga
+        </div>
+      )}
+      {online && (
+        <div className="pointer-events-none absolute left-1/2 top-16 z-10 -translate-x-1/2 md:top-5">
+          <div className={`font-display flex items-center gap-2 px-3 py-1 text-xs font-bold uppercase tracking-[0.2em] ${linkStatus === "terputus" ? "bg-[#e5312b] text-paper" : "bg-ink/80 text-paper/80"}`}>
+            <span className={`h-2 w-2 rounded-full ${linkStatus === "terputus" ? "bg-paper" : "bg-[#3ccf6e]"}`} />
+            {linkStatus === "terputus"
+              ? "Sambungan ke lawan terputus"
+              : controls.paused
+                ? "Menunggu temanmu memuat stadion..."
+                : `Derby online · kamu melatih ${info[me].short}`}
+          </div>
+        </div>
+      )}
+      {online && theirShout && hud?.phase !== "fulltime" && (
+        <div key={theirShout.id} className={`animate-slide-in pointer-events-none absolute top-1/3 z-10 ${me === "home" ? "right-6 md:right-[400px]" : "left-6"}`}>
+          <div className="font-display text-xs font-bold uppercase tracking-[0.25em] text-paper/70">Pelatih {info[them].short} berteriak</div>
+          <div className="font-comic -rotate-3 text-6xl leading-none drop-shadow-[4px_4px_0_#0b0d14]" style={{ color: info[them].shirt }}>
+            {theirShout.word}
+          </div>
+        </div>
+      )}
+      {online && theirNews && hud?.phase !== "fulltime" && (
+        <div key={theirNews.id} className="font-display animate-slide-in pointer-events-none absolute bottom-36 left-5 z-10 border-l-4 bg-ink/90 px-4 py-2 text-sm font-bold uppercase tracking-wide" style={{ borderColor: info[them].shirt }}>
+          {theirNews.text}
+        </div>
+      )}
+      {online && hud?.timeout != null && (theirTimeout || !advice) && (
+        <div className="font-display pointer-events-none absolute right-5 top-5 z-30 bg-ink/90 px-4 py-2 text-sm font-bold uppercase tracking-wide text-signal">
+          {theirTimeout && advice ? `Time-out diminta ${info[them].short} · kamu juga boleh mengubah rencana` : "Menunggu pelatih lawan menutup time-out..."}
         </div>
       )}
       {gallery && <MomentGallery moments={moments} onClose={() => setGallery(false)} />}
@@ -986,8 +1152,8 @@ export default function MatchApp({
       {press && (
         <PressConference
           facts={press}
-          teams={[info.home.team.id, info.away.team.id]}
-          accent={info.home.shirt}
+          teams={[info[me].team.id, info[them].team.id]}
+          accent={info[me].shirt}
           onFlash={flash}
           onDone={(r) => {
             setPress(null);

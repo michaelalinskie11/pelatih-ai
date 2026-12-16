@@ -14,6 +14,8 @@ import type { SimView } from "./simView";
 export interface BoardState {
   plan: Plan | null;
   findings: Finding[];
+  /** -1 jika rencana untuk tim tandang: panah dan jalur bahaya diputar setengah lingkaran. */
+  side?: 1 | -1;
 }
 
 const CYAN = new Color("#3fe8ff");
@@ -91,13 +93,15 @@ function frame(root: Group | null, arrows: Group | null, st: { fade: number; pla
     st.plan = id;
     rebuild(arrows, b.plan);
   }
+  if (arrows) arrows.rotation.y = b.side === -1 ? Math.PI : 0;
   for (const c of arrows?.children ?? []) ((c as Mesh).material as ShaderMaterial).uniforms.uTime.value = t;
   // Jalur bahaya: pita merah berdenyut di separuh lapangan kita.
   const lane = b.findings.find((f) => f.lane)?.lane;
   const band = root.getObjectByName("bahaya");
   if (band) {
     band.visible = !!lane;
-    band.position.set(-HALF_LENGTH / 2, 0.08, lane ? LANE_Y[lane] : 0);
+    const side = b.side ?? 1;
+    band.position.set((-HALF_LENGTH / 2) * side, 0.08, (lane ? LANE_Y[lane] : 0) * side);
   }
   danger.opacity = (0.18 + Math.sin(t * 4) * 0.1) * st.fade;
   // Pilar cahaya di atas setiap pemain (posisi beku selama time-out).
