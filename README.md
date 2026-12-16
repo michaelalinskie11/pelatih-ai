@@ -8,7 +8,7 @@ Permainan futsal 3D di browser. Kamu jadi pelatihnya: beri instruksi dengan baha
 
 **[▶ Tonton video demo lengkap (68 detik, dengan suara)](https://pelatih-ai.vercel.app/video/demo.mp4)** · [unduh 1080p atau versi vertikal](https://github.com/michaelalinskie11/pelatih-ai/releases/tag/video-demo-v1)
 
-Main langsung: https://pelatih-ai.vercel.app
+Main langsung: https://pelatih-ai.vercel.app (asisten di versi online memakai Qwen 3.8 27B lewat Groq, dengan jatah 90 panggilan AI per hari; setelah itu asisten memakai kode)
 
 > **English summary.** A 3D five-a-side football game in the browser. You coach in plain Indonesian, and an LLM assistant turns your words into tactics. Opponents include neural networks trained from scratch with PPO on a custom GPU simulator (16,384 matches in parallel, 1.2 billion decisions in 45 minutes on a laptop RTX 5050). The trained network runs client-side in plain TypeScript. An early version exploited loopholes in the game rules, which is described below. Full English version: [README.en.md](README.en.md).
 

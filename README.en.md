@@ -8,7 +8,7 @@ A 3D futsal (five-a-side football) game that runs in the browser. You are the co
 
 **[▶ Watch the full demo video (68 seconds, with sound)](https://pelatih-ai.vercel.app/video/demo.mp4)** · [download 1080p or the vertical version](https://github.com/michaelalinskie11/pelatih-ai/releases/tag/video-demo-v1)
 
-Live: https://pelatih-ai.vercel.app
+Live: https://pelatih-ai.vercel.app (the online assistant uses Qwen 3.8 27B through Groq, with a budget of 90 AI calls per day; after that it falls back to code)
 
 ## What you can play
 
