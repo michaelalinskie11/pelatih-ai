@@ -2,6 +2,7 @@ import { DT, GOAL_HALF, HALF_LENGTH, HALF_WIDTH } from "@/sim/constants";
 import { createMatch, type MatchOptions, step, substitute } from "@/sim/match";
 import type { Foot, MatchEvent, MatchState, PlayerInput, Tactics, TeamId, Vec } from "@/sim/types";
 import { type Lane, laneOf } from "@/coach/timeout";
+import { PenaltyStage } from "./penaltyStage";
 import { CEREMONY, ceremonyPose, type Pose } from "./ceremony";
 import { AFTER_GOAL, type KeeperSave, ReplayRecorder, type ReplayShot } from "./replay";
 
@@ -103,9 +104,23 @@ export class SimView {
     if ((defending === "home") === s.ball.pos.x < 0) this.danger[defending][laneOf(defending === "home" ? s.ball.pos.y : -s.ball.pos.y)] += DT;
   }
 
+  // ---------------- Adu penalti (setelah laga seri) ----------------
+  stage: PenaltyStage | null = null;
+  startShootout() {
+    if (this.state.phase === "fulltime" && !this.stage && this.state.stats.home.goals === this.state.stats.away.goals) this.stage = new PenaltyStage(this.state);
+  }
+  endShootout() {
+    this.stage = null;
+  }
+
   advance(realDt: number, speed: number): MatchEvent[] {
     const dt = Math.min(realDt, 0.1);
     this.timeScale = speed > 0 ? 1 : 0;
+    if (this.stage) {
+      this.stage.advance(speed > 0 ? dt : 0);
+      this.timeScale = speed > 0 ? 1 : 0;
+      return [];
+    }
     if (this.timeout !== null) {
       this.timeout += dt;
       this.timeScale = 0;
@@ -178,6 +193,7 @@ export class SimView {
   }
 
   saveOf(i: number): KeeperSave {
+    if (this.stage) return this.stage.saveOf(i);
     if (this.playing) return this.recorder.saveOf(i);
     const s = this.saves.get(this.state.players[i].id);
     const since = s ? this.clock - s.at : Infinity;
@@ -191,6 +207,7 @@ export class SimView {
   }
   /** Arah hadap kiper: selama menyelamatkan gawang ia tetap menghadap lapangan. */
   keeperFacing(i: number): number {
+    if (this.stage) return this.stage.pose(i).facing;
     if (this.ceremony !== null) return this.poseOf(i).facing;
     return this.saveOf(i).since < 1.2 ? (this.playerPos(i).x > 0 ? Math.PI : 0) : this.playerFacing(i);
   }
@@ -208,6 +225,7 @@ export class SimView {
   }
   /** 0..1: seberapa erat bola didekap kiper. */
   ballHeld(): number {
+    if (this.stage) return 0;
     return this.playing ? this.recorder.ballHeld() : this.held;
   }
 
@@ -282,6 +300,7 @@ export class SimView {
   }
 
   playerPos(i: number): Vec {
+    if (this.stage) return this.stage.pose(i).pos;
     if (this.ceremony !== null) return this.poseOf(i).pos;
     if (this.playing) return this.recorder.playerPos(i);
     const p = this.state.players[i];
@@ -295,6 +314,7 @@ export class SimView {
     };
   }
   playerSpeed(i: number): number {
+    if (this.stage) return this.stage.pose(i).speed;
     if (this.ceremony !== null) return this.poseOf(i).speed;
     if (this.playing) return this.recorder.playerSpeed(i);
     if (this.state.phase === "fulltime") return 0;
@@ -303,13 +323,16 @@ export class SimView {
     return this.state.phase === "goal" ? speed * Math.exp(-this.goalElapsed / COAST) : speed;
   }
   playerFacing(i: number): number {
+    if (this.stage) return this.stage.pose(i).facing;
     if (this.ceremony !== null) return this.poseOf(i).facing;
     return this.playing ? this.recorder.playerFacing(i) : this.state.players[i].facing;
   }
   ballPos(): Vec {
+    if (this.stage) return this.stage.ball().pos;
     return this.playing ? this.recorder.ballPos() : this.lerpAt(this.state.players.length * 2, this.state.ball.pos);
   }
   ballHeight(): number {
+    if (this.stage) return this.stage.ball().height;
     if (this.playing) return this.recorder.ballHeight();
     // Bola yang ditepis terpental ke atas sebentar.
     const pop = (this.clock - this.poppedAt) / 0.7;
@@ -321,6 +344,7 @@ export class SimView {
 
   /** Info tendangan terakhir pemain ke-i, untuk animasi kaki kiri/kanan. */
   kickOf(i: number): { since: number; foot: Foot; power: number } {
+    if (this.stage) return this.stage.kickOf(i);
     if (this.playing) return this.recorder.kickOf(i);
     const k = this.state.players[i].lastKick;
     return k ? { since: this.state.t - k.t + this.goalElapsed, foot: k.foot, power: k.power } : { since: Infinity, foot: "kanan", power: 0 };
@@ -357,6 +381,7 @@ export class SimView {
 
   /** Seluruh tim pencetak gol merayakan selama jeda setelah gol; lawannya tertunduk. */
   celebrating(playerId: string): boolean {
+    if (this.stage) return this.stage.celebrating(playerId);
     return !this.playing && this.state.phase === "goal" && this.goalElapsed > 0.45 && this.state.players.find((p) => p.id === playerId)?.team === this.lastTeam;
   }
 }

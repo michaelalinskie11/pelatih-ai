@@ -207,12 +207,15 @@ interface Props {
   onSkipReplay: () => void;
   onTimeout: () => void;
   onPress?: () => void;
+  /** Laga seri: adu penalti. */
+  onShootout?: () => void;
   inTimeout: boolean;
 }
 
 export default function Hud(props: Props) {
   const { info, hud, duration, controls, setControls, commentary, analysis } = props;
-  if (!hud) return null;
+  // Adu penalti punya papan skor dan kontrolnya sendiri (PenaltyPanel).
+  if (!hud || hud.penalty) return null;
   const lastGoal = [...hud.goals].reverse()[0];
   const star = hud.best ? playerFromSimId(info, hud.best.player) : undefined;
   const feed = hud.feed
@@ -324,7 +327,7 @@ export default function Hud(props: Props) {
       )}
 
       {/* Layar akhir pertandingan */}
-      {hud.phase === "fulltime" && (
+      {hud.phase === "fulltime" && !hud.penalty && (
         <div className="scanlines absolute inset-0 flex overflow-y-auto bg-ink/80 py-4">
           <div className="animate-slide-in m-auto glass w-[min(760px,92vw)]">
             <div className="font-display bg-signal px-6 py-2 text-sm font-bold uppercase tracking-[0.3em] text-ink">Pertandingan selesai</div>
@@ -363,6 +366,11 @@ export default function Hud(props: Props) {
               <p className="whitespace-pre-line text-[15px] leading-relaxed">{analysis ? analysis.text : "Menganalisis pertandingan..."}</p>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 px-6 py-5">
+              {props.onShootout && hud.score.home === hud.score.away && (
+                <button onClick={props.onShootout} className="font-display cut-both bg-[#ff4d6a] px-5 py-2.5 text-lg font-bold uppercase text-white hover:brightness-110">
+                  Adu penalti
+                </button>
+              )}
               {props.onPress && (
                 <button onClick={props.onPress} className="font-display px-2 py-2.5 text-lg font-semibold uppercase text-signal hover:brightness-110">
                   Konferensi pers

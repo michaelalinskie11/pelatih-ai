@@ -29,6 +29,7 @@ import Hud from "./match/Hud";
 import MatchScene, { type Controls, type HudData } from "./match/MatchScene";
 import { SimView } from "./match/simView";
 import { type BallSound, StadiumAudio } from "./match/stadiumAudio";
+import PenaltyPanel from "./match/PenaltyPanel";
 import PressConference from "./match/PressConference";
 import SubsPanel from "./match/SubsPanel";
 import type { BoardState } from "./match/TimeoutBoard";
@@ -690,6 +691,46 @@ export default function MatchApp({
       );
   }, [hud, info, setup.away.styleId]);
 
+  // ---------------- Adu penalti ----------------
+  const heardPenalty = useRef({ kicks: 0, shown: 0 });
+  useEffect(() => {
+    const pen = hud?.penalty;
+    const audio = audioRef.current;
+    if (!pen || !audio) return;
+    const h = heardPenalty.current;
+    const last = pen.kicks.at(-1);
+    if (pen.kicks.length > h.kicks) {
+      h.kicks = pen.kicks.length;
+      audio.ball("tendang", 0.85);
+    }
+    if (pen.phase === "hasil" && last && h.shown < pen.kicks.length) {
+      h.shown = pen.kicks.length;
+      const kick = pen.last;
+      const clip = (simId: string) => `${simId.startsWith("home") ? info.home.team.id : info.away.team.id}/${simId.split("-")[1]}`;
+      if (last.outcome === "gol") {
+        audio.ball("jaring", 1);
+        audio.goal();
+        if (kick) boothRef.current?.voice.say([`${clip(kick.kicker)}-gol1`], 2);
+      } else if (last.outcome === "ditangkap" || last.outcome === "ditepis") {
+        audio.ball("sarung", 1);
+        audio.shot();
+        if (kick) boothRef.current?.voice.say([`${clip(kick.keeper)}-${last.outcome === "ditangkap" ? "tangkap" : "tepis1"}`], 2);
+      } else {
+        if (last.outcome === "tiang") audio.ball("papan", 1);
+        audio.shot();
+      }
+    }
+    if (pen.phase === "selesai" && h.shown !== -1) {
+      h.shown = -1;
+      audio.whistle(3, true);
+    }
+  }, [hud, info]);
+  function startShootout() {
+    heardPenalty.current = { kicks: 0, shown: 0 };
+    view.startShootout();
+    audioRef.current?.whistle(1);
+  }
+
   // ---------------- Konferensi pers ----------------
   const [press, setPress] = useState<PressFacts | null>(null);
   function openPress() {
@@ -845,6 +886,7 @@ export default function MatchApp({
           onSkipReplay={() => view.skipReplay()}
           onTimeout={callTimeout}
           onPress={openPress}
+        onShootout={onFinish || hud?.penalty ? undefined : startShootout}
           inTimeout={inTimeout}
         />
       )}
@@ -879,6 +921,16 @@ export default function MatchApp({
           moment={comic}
           accent={info.home.shirt}
           onDone={hideComic}
+        />
+      )}
+      {hud?.penalty && (
+        <PenaltyPanel
+          info={info}
+          view={hud.penalty}
+          onShoot={(aim, power) => view.stage?.shoot(aim, power)}
+          onDive={(zone) => view.stage?.chooseDive(zone)}
+          onRematch={rematch}
+          onExit={onExit}
         />
       )}
       {press && (

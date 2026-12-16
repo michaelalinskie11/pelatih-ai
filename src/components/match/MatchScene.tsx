@@ -18,6 +18,7 @@ import Effects from "./Effects";
 import MatchPlayer, { type TeamLook } from "./MatchPlayer";
 import Pitch from "./Pitch";
 import Stadium from "./Stadium";
+import type { PenaltyView } from "./penaltyStage";
 import type { ReplayState, SimView } from "./simView";
 import Replies from "./Replies";
 import TimeoutBoard, { type BoardState } from "./TimeoutBoard";
@@ -54,6 +55,8 @@ export interface HudData {
   /** Detik time-out berjalan (null = tidak), dan sisa jatah time-out tuan rumah. */
   timeout: number | null;
   timeoutsLeft: number;
+  /** Adu penalti, jika sedang berlangsung atau sudah selesai. */
+  penalty: PenaltyView | null;
   /** Pemain di lapangan saat ini (untuk panel pergantian pemain). */
   onField: { id: string; team: TeamId; name: string; number: number; role: Role; stamina: number }[];
 }
@@ -66,6 +69,7 @@ function snapshot(view: SimView): HudData {
     ceremony: view.ceremony,
     timeout: view.timeout,
     timeoutsLeft: view.timeoutsLeft.home,
+    penalty: view.stage?.view() ?? null,
     phase: s.phase,
     replay: view.replay,
     score: { home: s.stats.home.goals, away: s.stats.away.goals },
@@ -220,6 +224,21 @@ function CameraController({
     const mode = controlsRef.current.camera;
     const view = viewRef.current;
     const r = replayCam.current;
+    if (view.stage) {
+      const shot = view.stage.camera();
+      const k = Math.min(1, dt * 3);
+      const pen = cam.current;
+      pen.pos.lerp(new Vector3(...shot.pos), k);
+      pen.look.lerp(new Vector3(...shot.look), k);
+      camera.position.copy(pen.pos);
+      camera.lookAt(pen.look);
+      const fov = size.width < size.height ? 58 : 40;
+      if (camera instanceof PerspectiveCamera && camera.fov !== fov) {
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+      }
+      return;
+    }
     if (view.timeout !== null) {
       // Papan taktik: kamera naik tinggi dan berputar pelan di atas lapangan.
       const a = Math.sin(view.timeout * 0.18) * 0.22;

@@ -53,7 +53,7 @@ export default function BallMarker({ viewRef, colors }: { viewRef: RefObject<Sim
     const view = viewRef.current;
     const s = view.state;
     const st = shown.current;
-    const i = view.replay === "on" || view.ceremony !== null || s.phase !== "play" ? -1 : s.players.findIndex((p) => p.id === s.ball.owner);
+    const i = view.replay === "on" || view.ceremony !== null || view.stage !== null || s.phase !== "play" ? -1 : s.players.findIndex((p) => p.id === s.ball.owner);
     st.fade += ((i >= 0 ? 1 : 0) - st.fade) * Math.min(1, dt * 10);
     g.visible = st.fade > 0.03;
     const p = s.players[i];
