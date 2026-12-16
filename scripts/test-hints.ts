@@ -14,6 +14,17 @@ const CASES: [string, ReturnType<typeof findHints>][] = [
   ["Naikkan garis pertahanan", { defensiveLine: "up" }],
   ["Amankan hasil, parkir bus", { defensiveLine: "down", pressing: "down" }],
   ["Tolong pesankan nasi goreng", {}],
+  // Negasi membalik arah perintah (dulu "jangan pressing" malah menaikkan pressing).
+  ["Jangan pressing dulu, hemat tenaga", { pressing: "down" }],
+  ["Berhenti melebar, main di tengah", { width: "down" }],
+  ["Jangan main bola panjang lagi", { directness: "down" }],
+  ["Jangan terlalu maju, garisnya kejauhan", { defensiveLine: "down" }],
+  // Negasi yang justru berarti menekan.
+  ["gas pol, pepet terus jgn kasih napas", { pressing: "up" }],
+  // Bahasa gaul dan singkatan.
+  ["presing turunin dikit, pada ngos2an", { pressing: "down" }],
+  ["santai2 aja, oper2 pendek", { directness: "down" }],
+  ["buang jauh ke depan, gak usah ribet", { directness: "up" }],
 ];
 
 let fail = 0;

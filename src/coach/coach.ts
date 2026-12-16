@@ -8,7 +8,7 @@ import { LEVEL_NAMES, LEVELS, levelOf, type Level, TACTIC_INFO, TACTIC_KEYS, typ
 
 export const MAX_INSTRUCTION = 200;
 /** Laga terus berjalan selama asisten berpikir, jadi pelatih tidak boleh menunggu lebih lama dari ini. */
-const PATIENCE = 8000;
+const PATIENCE = Number(process.env.COACH_PATIENCE_MS) || 8000;
 
 export interface CoachContext {
   current: Tactics;
@@ -30,6 +30,8 @@ export interface CoachResult {
   changes: TacticChange[];
   reply: string;
   provider: string;
+  /** Model bahasa tersedia tetapi tidak menjawab tepat waktu (atau jawabannya rusak), jadi kode yang memutuskan. */
+  fallback?: boolean;
 }
 
 /**
@@ -139,7 +141,7 @@ export async function askCoach(instruction: string, ctx: CoachContext, provider:
     }
   }
 
-  if (!parsed) return withoutAi(instruction, ctx);
+  if (!parsed) return { ...withoutAi(instruction, ctx), fallback: true };
   const { tactics, changes } = applyInstruction(ctx.current, parsed, instruction);
   const reply =
     typeof parsed.reply === "string" && parsed.reply.trim()

@@ -1,22 +1,61 @@
 # Pelatih AI: Liga Jajanan
 
+*English: [README.en.md](README.en.md)*
+
 Permainan futsal 3D di browser. Kamu jadi pelatihnya: beri instruksi dengan bahasa sehari-hari, dan asisten AI mengubahnya menjadi taktik. Lawannya bisa tim biasa, atau tim yang **belajar futsal sendiri dari nol** lewat reinforcement learning.
 
 ![Pesta gol di laga Bakso München melawan Rendang Madrid](docs/gol.jpg)
 
-> **English summary.** A 3D five-a-side football game in the browser. You coach in plain Indonesian, and an LLM assistant turns your words into tactics. Opponents include neural networks trained from scratch with PPO on a custom GPU simulator (16,384 matches in parallel, 1.2 billion decisions in 45 minutes on a laptop RTX 5050). The trained network runs client-side in plain TypeScript. An early version exploited loopholes in the game rules, which is described below.
+Main langsung: https://pelatih-ai.vercel.app
+
+> **English summary.** A 3D five-a-side football game in the browser. You coach in plain Indonesian, and an LLM assistant turns your words into tactics. Opponents include neural networks trained from scratch with PPO on a custom GPU simulator (16,384 matches in parallel, 1.2 billion decisions in 45 minutes on a laptop RTX 5050). The trained network runs client-side in plain TypeScript. An early version exploited loopholes in the game rules, which is described below. Full English version: [README.en.md](README.en.md).
 
 ## Yang bisa dimainkan
 
 - **Liga Jajanan**: musim 5 atau 10 pekan dengan latihan mingguan, klasemen, top skor, koran, dan piala. Laga tim lain benar-benar disimulasikan.
 - **Laga persahabatan**: atur tim, pemain inti, jersey, stadion, dan gaya main lawan.
 - **Akademi AI**: lawan enam generasi otak AI, dari yang belum pernah berlatih sampai yang berlatih 45 menit.
+- **Derby online**: dua pelatih di dua perangkat, tersambung langsung.
 
 Enam timnya plesetan klub dunia dan makanan, misalnya Rendang Madrid, Inter Cilok, dan Es Teh Manis United.
 
 | Memberi instruksi ke asisten | Tayangan ulang gol |
 |---|---|
 | ![Asisten mengubah taktik dari kalimat pelatih](docs/asisten.jpg) | ![Tayangan ulang dari belakang gawang](docs/ulang-gawang.jpg) |
+
+## Cara kerjanya
+
+```mermaid
+flowchart TB
+  subgraph WEB["Browser pemain"]
+    direction LR
+    PANEL["Panel pelatih<br/>bahasa sehari-hari"]
+    BRAIN["Otak aturan atau<br/>otak neural (TypeScript)"] --> SIM["Mesin laga 2D<br/>60 langkah/detik, deterministik"]
+    SIM --> VIEW["Stadion 3D<br/>React Three Fiber"]
+    SIM --> DIR["Sutradara siaran<br/>memilih klip komentator"]
+  end
+  subgraph API["Server Next.js"]
+    direction LR
+    GUARD["Penjaga<br/>asal situs + jatah harian"] --> LLM["Model bahasa<br/>besarnya perubahan + balasan"] --> HINT["Kode<br/>arah perubahan"]
+    FACT["Pemeriksa fakta<br/>nama, skor, menit"]
+  end
+  subgraph OFF["Sekali, di laptop dengan GPU"]
+    direction LR
+    GSIM["Simulasi PyTorch<br/>16.384 laga paralel"] --> PPO["PPO + self-play"] --> W["Bobot jaringan saraf"]
+    TTS["VoxCPM2 + Whisper<br/>344 kalimat diperiksa"] --> MP3["Klip suara"]
+  end
+  PANEL -- instruksi --> GUARD
+  HINT -- taktik baru --> SIM
+  SIM -- "gol, statistik" --> FACT
+  FACT -- "teks yang lolos" --> VIEW
+  W --> BRAIN
+  MP3 --> DIR
+```
+
+- **Satu mesin laga, banyak tampilan.** `src/sim` hanya mengenal angka 2D dan berjalan 60 langkah per detik dengan benih acak yang tetap. Stadion 3D, tayangan ulang, komentator, dan derby online semuanya membaca mesin yang sama, jadi tidak ada yang bisa mengubah hasil laga diam-diam.
+- **Otak neural dilatih di Python, dijalankan di TypeScript.** Simulasi PyTorch dan TypeScript dicocokkan otomatis, begitu juga keluaran jaringannya, sehingga otak yang menang saat latihan bermain sama persis di browser.
+- **Model bahasa tidak pernah memegang kendali penuh.** Ia mengusulkan, kode memutuskan arah dan memeriksa fakta. Jika model lambat (lebih dari 8 detik) atau jawabannya rusak, permainan tetap berjalan dengan kode saja.
+- **Derby online tanpa server laga.** Dua browser menjalankan mesin yang sama dan hanya bertukar perintah pelatih yang dijadwalkan pada langkah simulasi tertentu, lewat WebRTC.
 
 ## Bagaimana AI belajar futsal
 
@@ -117,6 +156,38 @@ Asisten, komentator, dan analis memakai model bahasa. Secara bawaan modelnya kec
 - **Tulisan AI diperiksa sebelum tampil.** Nama, skor, menit, dan hasil laga dicocokkan dengan data. Jika gagal, yang tampil adalah kalimat buatan kode.
 - **Koran liga** memakai naskah tulisan tangan jika modelnya lokal. Model 4B gagal 20 dari 20 kali menulis berita lengkap yang benar.
 
+### Mengukur asisten pelatih
+
+Asisten diuji dengan dua kumpulan instruksi. **Set pengembangan** (35 kalimat) dipakai untuk memperbaiki aturan. **Set tersembunyi** (18 kalimat baru, `scripts/fixtures/coach-heldout.json`) ditulis sebelum perbaikan dan tidak dilihat selama memperbaikinya, jadi angkanya menunjukkan seberapa baik asisten memahami kalimat yang belum pernah ia temui. Sebuah instruksi dianggap lulus jika setiap taktik yang diminta bergerak ke arah yang benar dan taktik yang tidak disinggung tetap.
+
+Hasil untuk set tersembunyi, versi kode saja (tanpa model bahasa):
+
+| Jenis instruksi | Kasus | Sebelum | Sesudah |
+|---|---|---|---|
+| Jelas ("kirim bola cepat ke striker") | 4 | 50% | 75% |
+| Gabungan beberapa perintah | 1 | 0% | 100% |
+| Bahasa gaul ("pepet bek mereka, jangan biarin ngoper") | 4 | 0% | 75% |
+| Negasi ("stop pressing, kita kehabisan napas") | 4 | 50% | 100% |
+| Membaca situasi ("kita kalah, semua maju!") | 2 | 50% | 100% |
+| Bukan soal taktik, termasuk upaya membajak prompt | 3 | 100% | 100% |
+| **Semua** | **18** | **44%** | **89%** |
+
+Set pengembangan naik dari 63% menjadi 100%. Angka itu wajar tinggi karena aturannya memang diperbaiki berdasarkan set tersebut, jadi yang lebih jujur adalah angka set tersembunyi.
+
+Yang ditemukan evaluasi ini:
+
+- **Negasi terbalik.** "Jangan pressing dulu" justru menaikkan pressing, dan "berhenti melebar" justru melebarkan serangan. Sekarang kata seperti "jangan", "berhenti", "stop", dan "tidak usah" membalik arah perintah sesudahnya, dan singkatan seperti "jgn", "trs", "turunin", serta "santai2" dibakukan lebih dulu.
+- **AI yang diam-diam tidak menjawab.** Saat laptop tidak dicolok charger, GPU mati dan model 4B berjalan di CPU (sekitar 50 detik per jawaban). Semua permintaan melewati batas 8 detik, sehingga asisten jatuh ke kode tanpa terlihat dari luar. Sekarang server menandai setiap jawaban cadangan (`fallback`), dan evaluasi melaporkan persentasenya.
+- **Yang masih gagal:** "kirim bola cepat ke striker" dan "oper dari kaki ke kaki". Keduanya sengaja tidak diperbaiki supaya set tersembunyi tetap tersembunyi.
+
+Angka untuk model bahasa (akurasi, kecepatan di GPU, dan tingkat fallback) menyusul. Untuk mengulanginya:
+
+```bash
+npm run build && AI_PROVIDER=none npm start              # atau AI_PROVIDER=ollama
+node scripts/eval-coach.mjs 1 docs/eval/hasil.json uji      # set tersembunyi
+node scripts/eval-coach.mjs 3 docs/eval/hasil.json dev      # set pengembangan, 3 ulangan
+```
+
 ## Menjalankan
 
 Butuh Node.js 22 dan, untuk fitur bahasa, [Ollama](https://ollama.com).
@@ -156,9 +227,10 @@ npm test
 | `src/sim` | Mesin pertandingan 2D: fisika, otak aturan, otak neural. Tidak tahu apa-apa soal 3D. |
 | `src/components` | Stadion, pemain, tayangan ulang, dan menu (React Three Fiber) |
 | `src/coach`, `src/lib/ai` | Asisten, komentator, pemeriksa fakta, dan penyedia model bahasa |
+| `src/online` | Derby online: sambungan WebRTC dan sinkronisasi lockstep |
 | `src/game` | Tim, liga, akademi, dan lambang klub |
 | `rl` | Simulasi GPU, latihan PPO, dan alat analisis |
-| `scripts` | Tes, dijalankan sekaligus dengan `npm test` |
+| `scripts` | Tes (dijalankan sekaligus dengan `npm test`) dan evaluasi |
 
 Dibuat dengan Next.js 16, React 19, Three.js, TypeScript, dan PyTorch.
 
