@@ -22,7 +22,24 @@ export const GOAL_PAUSE = 4;
 
 export const PLAYER_RADIUS = 0.35;
 export const PLAYER_MAX_SPEED = 6.2;
-export const PLAYER_ACCEL = 14;
+/**
+ * Batas gerak seperti manusia (m/s²): mempercepat, mengerem, dan cengkeraman saat berbelok.
+ * Dulu satu batas 14 untuk semuanya, sehingga pemain bisa berbalik arah penuh tanpa mengerem.
+ */
+export const PLAYER_ACCEL = 7;
+export const PLAYER_DECEL = 10;
+export const PLAYER_TURN = 8;
+/** Di bawah kecepatan ini (m/s) pemain bebas berputar; batas belok baru berlaku saat berlari. */
+export const FREE_TURN_SPEED = 1.5;
+/** Kiper: percepatan ke segala arah (langkah geser dan lompatan), seperti sebelum batas gerak manusia. */
+export const GK_ACCEL = 14;
+/** Pemain berhenti jika sudah sedekat ini dengan tujuannya (m)... */
+export const STOP_RADIUS = 0.8;
+/** ...dan baru bergerak lagi jika tujuannya sudah lebih jauh dari ini, agar tidak bergoyang mengejar titik yang bergeser. */
+export const RESUME_RADIUS = 1.6;
+/** Mengambil posisi: jogging jika tujuannya dekat, berlari kencang jika lebih jauh dari ini (m). */
+export const POSITION_FAR = 6;
+export const POSITION_JOG = 0.55;
 export const DRIBBLE_SPEED = 4.8;
 export const GK_MAX_SPEED = 5;
 
@@ -66,7 +83,7 @@ export const STEAL_RATE = 2.4;
 /** Di atas kecepatan ini pemain dianggap sprint dan staminanya terkuras. */
 export const SPRINT_THRESHOLD = 4.6;
 /** Stamina yang terkuras per detik per (m/s di atas ambang sprint). */
-export const STAMINA_DRAIN = 0.124;
+export const STAMINA_DRAIN = 0.55;
 /** Stamina yang pulih per detik saat bergerak pelan. */
 export const STAMINA_RECOVERY = 0.012;
 /** Kecepatan maksimum saat stamina habis (persentase dari normal). */

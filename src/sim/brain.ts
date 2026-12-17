@@ -15,6 +15,8 @@ import {
   PASS_SPEED_MAX,
   PASS_SPEED_MIN,
   PLAYER_MAX_SPEED,
+  POSITION_FAR,
+  POSITION_JOG,
   PRESS_SLOPE,
   SHOT_SLOPE,
   SHOT_SPEED,
@@ -158,7 +160,8 @@ export function offBallIntent(s: MatchState, p: Player): MoveIntent {
   }
 
   const spot = formationSpot(s, p, weHaveBall);
-  return markIntent(s, p, spot, weHaveBall) ?? { target: spot, speed: PLAYER_MAX_SPEED * 0.8 };
+  // Menggeser posisi cukup jogging; berlari kencang hanya jika posisinya masih jauh.
+  return markIntent(s, p, spot, weHaveBall) ?? { target: spot, speed: PLAYER_MAX_SPEED * (dist(p.pos, spot) > POSITION_FAR ? 0.8 : POSITION_JOG) };
 }
 
 // ---------------------------------------------------------------------------

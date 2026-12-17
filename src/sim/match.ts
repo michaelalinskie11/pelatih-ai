@@ -20,6 +20,12 @@ import {
   MATCH_DURATION,
   MAX_CONTROL_SPEED,
   PLAYER_ACCEL,
+  PLAYER_DECEL,
+  PLAYER_TURN,
+  FREE_TURN_SPEED,
+  GK_ACCEL,
+  STOP_RADIUS,
+  RESUME_RADIUS,
   PLAYER_RADIUS,
   SHOT_COOLDOWN,
   SPRINT_THRESHOLD,
@@ -151,13 +157,39 @@ function resetKickoff(s: MatchState) {
 
 // ---------------------------------------------------------------------------
 
+/**
+ * Perubahan kecepatan dalam satu langkah, dengan batas seperti manusia: searah lari dibatasi
+ * percepatan (maju) atau pengereman (mundur), dan ke samping dibatasi cengkeraman berbelok.
+ * Akibatnya berbalik arah harus mengerem dulu, dan belokan pada kecepatan tinggi melengkung.
+ */
+function steer(vel: Vec, desired: Vec): Vec {
+  const dv = sub(desired, vel);
+  const speed = len(vel);
+  // Berjalan pelan: bebas memutar badan. (Tanpa ini, batas belok dan dorongan jaga jarak antar-rekan
+  // saling mengoreksi bolak-balik dan pemain bergoyang zig-zag setiap langkah.)
+  if (speed < FREE_TURN_SPEED) return limit(dv, PLAYER_ACCEL * DT);
+  const u = scale(vel, 1 / speed);
+  const along = dv.x * u.x + dv.y * u.y;
+  const side = sub(dv, scale(u, along));
+  return add(scale(u, clamp(along, -PLAYER_DECEL * DT, PLAYER_ACCEL * DT)), limit(side, PLAYER_TURN * DT));
+}
+
 function movePlayer(p: Player, target: Vec, requestedSpeed: number, s: MatchState) {
   // Pemain cepat berlari lebih kencang; pemain lelah tidak bisa berlari secepat biasanya.
   const maxSpeed = requestedSpeed * paceFactor(p.attrs) * (TIRED_SPEED_FACTOR + (1 - TIRED_SPEED_FACTOR) * p.stamina);
   const toTarget = sub(target, p.pos);
   const d = len(toTarget);
-  // Melambat saat hampir sampai (arrive).
-  const speed = d < 1.5 ? maxSpeed * (d / 1.5) : maxSpeed;
+  // Sudah sampai: berdiri menunggu sampai tujuannya bergeser cukup jauh. Kiper tidak: geseran kecil
+  // mengikuti bola adalah pekerjaannya (otak RL langsung menembak ke pojok saat kiper dibiarkan diam).
+  p.holding = p.role !== "GK" && (p.holding ? d < RESUME_RADIUS : d < STOP_RADIUS);
+  // Mengerem tepat waktu agar berhenti di tujuan (jarak pengereman v²/2a).
+  // Kiper harus tepat di titiknya (geseran kecil menentukan sudut tembak): melambat bertahap sampai tepat sampai.
+  const speed =
+    p.role === "GK"
+      ? (d < 1.5 ? maxSpeed * (d / 1.5) : maxSpeed)
+      : p.holding
+        ? 0
+        : Math.min(maxSpeed, Math.sqrt(2 * PLAYER_DECEL * 0.8 * Math.max(0, d - STOP_RADIUS * 0.5)));
   let desired = scale(norm(toTarget), speed);
 
   // Jaga jarak dengan rekan setim agar tidak bergerombol.
@@ -167,8 +199,9 @@ function movePlayer(p: Player, target: Vec, requestedSpeed: number, s: MatchStat
     if (gap < 1.8 && gap > 1e-6) desired = add(desired, scale(norm(sub(p.pos, o.pos)), (1.8 - gap) * 3));
   }
 
-  const steer = limit(sub(desired, p.vel), PLAYER_ACCEL * DT);
-  p.vel = limit(add(p.vel, steer), maxSpeed);
+  // Kiper bergerak dengan langkah geser dan lompatan: tetap lincah ke segala arah.
+  const change = p.role === "GK" ? limit(sub(desired, p.vel), GK_ACCEL * DT) : steer(p.vel, desired);
+  p.vel = limit(add(p.vel, change), maxSpeed);
   p.pos = add(p.pos, scale(p.vel, DT));
   p.pos.x = clamp(p.pos.x, -HALF_LENGTH + PLAYER_RADIUS, HALF_LENGTH - PLAYER_RADIUS);
   p.pos.y = clamp(p.pos.y, -HALF_WIDTH + PLAYER_RADIUS, HALF_WIDTH - PLAYER_RADIUS);

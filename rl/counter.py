@@ -1,6 +1,6 @@
 """Cari taktik yang paling menyulitkan satu generasi otak RL (untuk saran Asisten Pelatih).
 
-    python rl/counter.py 7      generasi yang berlatih sekitar 7 menit
+    python rl/counter.py 7 [nama latihan]      generasi yang berlatih sekitar 7 menit (bawaan: utama)
 
 Setiap kombinasi taktik ekstrem diuji dalam 1000 laga 2 menit.
 """
@@ -22,7 +22,7 @@ NAMES = ("garis", "pressing", "lebar", "langsung")
 @torch.no_grad()
 def main():
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    run = pathlib.Path(__file__).parent / "runs" / "utama"
+    run = pathlib.Path(__file__).parent / "runs" / (sys.argv[2] if len(sys.argv) > 2 else "utama")
     log = json.loads((run / "log.json").read_text())
     minutes = float(sys.argv[1]) if len(sys.argv) > 1 else 7
     best = min(log, key=lambda r: abs(r["minutes"] - minutes))

@@ -19,7 +19,7 @@ import futsal
 from balance import label, nash
 
 KNOBS = {  # nama: (terkecil, terbesar)
-    "DRAIN": (0.03, 0.16),
+    "DRAIN": (0.3, 0.8),
     "TIRED": (0.5, 0.7),
     "LINE_SHIFT": (0.05, 0.28),
     "THROUGH": (0.0, 8.0),

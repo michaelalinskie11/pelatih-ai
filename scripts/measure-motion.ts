@@ -7,7 +7,7 @@ const GAMES = Number(process.argv[2] ?? 6);
 const angle = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 let samples = 0, still = 0, walk = 0, jog = 0, sprint = 0;
-let snapTurns = 0, hardAccel = 0, reversals = 0, jitter = 0;
+let snapTurns = 0, reversals = 0, jitter = 0;
 let crowd = 0, crowd4 = 0, frames = 0;
 let maxAccel = 0;
 const accelHist = [0, 0, 0, 0, 0]; // <3, 3-6, 6-10, 10-14, >14 m/s²
@@ -33,7 +33,6 @@ for (let g = 0; g < GAMES; g++) {
       const acc = Math.hypot(p.vel.x - b.vel.x, p.vel.y - b.vel.y) / DT;
       maxAccel = Math.max(maxAccel, acc);
       accelHist[acc < 3 ? 0 : acc < 6 ? 1 : acc < 10 ? 2 : acc < 14 ? 3 : 4]++;
-      if (acc > 8) hardAccel++;
       // Badan berputar lebih dari 720 derajat per detik sambil berlari.
       if (sp > 2 && angle(p.facing, b.facing) / DT > (720 * Math.PI) / 180) snapTurns++;
       const h = hist.get(p.id) ?? { vel: [], facing: [], flips: [] };

@@ -1,6 +1,8 @@
 // Uji derby online tanpa jaringan: dua simulasi dalam satu proses, pesan diantar dengan
 // latensi acak, laju bingkai kedua "browser" berbeda. Hasil akhir keduanya harus sama persis.
 import { SimView } from "../src/components/match/simView";
+import { type PenaltyMsg, PenaltyStage } from "../src/components/match/penaltyStage";
+import { createMatch } from "../src/sim/match";
 import {
   type Command,
   Lockstep,
@@ -194,6 +196,38 @@ const c = run({
 });
 check(c.guest.lock.resyncs >= 1, "perbedaan terdeteksi lewat sidik jari");
 check(c.same, "setelah disalin ulang, hasil akhir kembali sama");
+
+// ---------------- Adu penalti derby ----------------
+// Tuan rumah menghitung hasil; tamu mengirim bidikan dan lompatannya. Pesan diantar dengan jeda.
+{
+  const state = createMatch(9, { duration: 60 });
+  const queue: { at: number; to: "host" | "guest"; m: PenaltyMsg }[] = [];
+  let now = 0;
+  const host: PenaltyStage = new PenaltyStage(state, Math.random, "home", "host", (m) => queue.push({ at: now + 0.12, to: "guest", m }));
+  const guest: PenaltyStage = new PenaltyStage(state, Math.random, "away", "guest", (m) => queue.push({ at: now + 0.12, to: "host", m }));
+  const rnd = mulberry(4);
+  const zones = ["kiri", "tengah", "kanan"] as const;
+  for (let step = 0; step < 60 * 120 && (host.phase !== "selesai" || guest.phase !== "selesai"); step++) {
+    now = step / 60;
+    while (queue.length && queue[0].at <= now) {
+      const q = queue.shift()!;
+      (q.to === "host" ? host : guest).receive(q.m);
+    }
+    for (const [stage, me] of [[host, "home"], [guest, "away"]] as const) {
+      const v = stage.view();
+      if (v.phase === "bidik" && v.you === "tendang" && rnd() < 0.05) stage.shoot({ u: rnd() * 1.6 - 0.8, v: rnd() * 0.8 + 0.1 }, 0.55 + rnd() * 0.35);
+      if ((v.phase === "bidik" || v.phase === "lari") && v.you === "jaga" && rnd() < 0.04) stage.chooseDive(zones[Math.floor(rnd() * 3)]);
+      void me;
+    }
+    host.advance(1 / 60);
+    guest.advance(1 / 60);
+  }
+  const sig = (s: PenaltyStage) => JSON.stringify(s.shootout.kicks.map((k) => [k.team, k.outcome, k.dive]));
+  console.log(`  adu penalti: ${host.shootout.kicks.length} tendangan, pemenang ${host.view().winner} / ${guest.view().winner}`);
+  check(host.phase === "selesai" && guest.phase === "selesai", "adu penalti derby selesai di kedua layar");
+  check(sig(host) === sig(guest) && host.view().winner === guest.view().winner, "hasil tiap tendangan dan pemenangnya sama di kedua layar");
+  check(host.shootout.kicks.some((k) => k.team === "away"), "tamu ikut menendang");
+}
 
 if (failed) {
   console.log(`\n${failed} tes gagal`);

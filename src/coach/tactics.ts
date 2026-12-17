@@ -81,7 +81,7 @@ export const OPPONENT_STYLES: OpponentStyle[] = [
     emoji: "🔥",
     desc: "Menekan habis-habisan dengan garis pertahanan tinggi",
     tactics: { defensiveLine: 0.85, pressing: 0.92, width: 0.55, directness: 0.6 },
-    counter: "pressing tinggi dengan formasi rapat dan umpan pendek yang sabar; umpan langsung justru mudah mereka potong",
+    counter: "umpan pendek yang sabar tanpa ikut pressing agresif; adu pressing dengan mereka justru menguras tim sendiri, dan umpan langsung mudah mereka potong",
   },
   {
     id: "parkir-bus",
@@ -89,7 +89,7 @@ export const OPPONENT_STYLES: OpponentStyle[] = [
     emoji: "🚌",
     desc: "Bertahan sangat dalam dan rapat, menunggu kesempatan",
     tactics: { defensiveLine: 0.1, pressing: 0.15, width: 0.3, directness: 0.45 },
-    counter: "serang langsung dengan garis pertahanan sedang, tanpa perlu pressing agresif; bermain terlalu sabar justru menguntungkan mereka",
+    counter: "serang langsung dengan garis pertahanan rendah, tanpa perlu pressing agresif; bermain terlalu sabar justru menguntungkan mereka",
   },
   {
     id: "tiki-taka",
@@ -105,7 +105,7 @@ export const OPPONENT_STYLES: OpponentStyle[] = [
     emoji: "⚡",
     desc: "Bertahan dulu lalu menyerang secepat kilat",
     tactics: { defensiveLine: 0.25, pressing: 0.35, width: 0.5, directness: 0.9 },
-    counter: "pressing tinggi dan serangan langsung; bermain sabar atau menunggu memberi mereka waktu untuk menyerang balik",
+    counter: "garis pertahanan tinggi dan pressing tinggi agar mereka tidak sempat memulai serangan balik; bermain menunggu justru memberi mereka ruang",
   },
 ];
 

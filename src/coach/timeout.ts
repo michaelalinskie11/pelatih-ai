@@ -56,12 +56,12 @@ export interface TimeoutAdvice {
   plans: Plan[];
 }
 
-/** Penangkal tiap gaya lawan, dari rl/tactics.py (81 kombinasi x 250 laga per gaya). */
+/** Penangkal tiap gaya lawan, dari rl/tactics.py (81 kombinasi x 250 laga per gaya), diukur ulang setelah gerak pemain dibuat manusiawi. */
 const COUNTER: Record<string, Tactics> = {
-  gegenpress: { defensiveLine: 0.5, pressing: 0.85, width: 0.15, directness: 0.15 },
-  "parkir-bus": { defensiveLine: 0.5, pressing: 0.15, width: 0.85, directness: 0.85 },
+  gegenpress: { defensiveLine: 0.5, pressing: 0.15, width: 0.5, directness: 0.15 },
+  "parkir-bus": { defensiveLine: 0.15, pressing: 0.15, width: 0.5, directness: 0.85 },
   "tiki-taka": { defensiveLine: 0.85, pressing: 0.15, width: 0.15, directness: 0.5 },
-  "serangan-balik": { defensiveLine: 0.5, pressing: 0.85, width: 0.15, directness: 0.85 },
+  "serangan-balik": { defensiveLine: 0.85, pressing: 0.85, width: 0.15, directness: 0.5 },
   [SELF_TAUGHT.id]: { defensiveLine: 0.85, pressing: 0.85, width: 0.5, directness: 0.85 },
 };
 

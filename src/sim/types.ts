@@ -69,6 +69,8 @@ export interface Player {
   cooldown: number;
   /** Detik tersisa sebelum mengambil keputusan berikutnya saat menguasai bola. */
   thinkTimer: number;
+  /** Sudah sampai di tujuan dan berdiri menunggu (baru bergerak lagi jika tujuannya cukup jauh). */
+  holding?: boolean;
   /** Stamina 0..1: berkurang saat sprint, pulih saat jogging. Stamina rendah = lebih lambat. */
   stamina: number;
 }

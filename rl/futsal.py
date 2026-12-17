@@ -17,7 +17,12 @@ HALF_L, HALF_W, GOAL_HALF = 20.0, 12.0, 2.1
 FIELD_L = 40.0
 BOX_DEPTH = 6.0
 DT = 1 / 60
-P_RADIUS, P_SPEED, P_ACCEL = 0.35, 6.2, 14.0
+P_RADIUS, P_SPEED, P_ACCEL = 0.35, 6.2, 7.0
+# Batas gerak seperti manusia (sama dengan src/sim/constants.ts): mengerem, cengkeraman belok,
+# kecepatan bebas berputar, kelincahan kiper, berdiri menunggu, dan jogging saat mengambil posisi.
+P_DECEL, P_TURN, FREE_TURN, GK_ACCEL = 10.0, 8.0, 1.5, 14.0
+STOP_R, RESUME_R = 0.8, 1.6
+POSITION_FAR, POSITION_JOG = 6.0, 0.55
 DRIBBLE_SPEED, GK_SPEED = 4.8, 5.0
 B_RADIUS, FRICTION, BOUNCE = 0.22, 0.9, 0.65
 CONTROL_R, MAX_CONTROL = 0.75, 14.0
@@ -26,7 +31,7 @@ GK_REACH, GK_CATCH = 0.2, 0.45
 KICK_CD, STEAL_RATE = 0.35, 2.4
 # Penutup celah yang ditemukan otak RL pertama, lihat penjelasan di src/sim/constants.ts.
 SHOT_CD, BLOCK_R, GK_STEAL, GK_RUSH, MAX_SHOT = 0.9, 0.5, 5.0, 6.5, 15.0
-SPRINT_AT, DRAIN, RECOVER, TIRED = 4.6, 0.124, 0.012, 0.542
+SPRINT_AT, DRAIN, RECOVER, TIRED = 4.6, 0.55, 0.012, 0.542
 # Penyeimbang taktik: pengaruh garis pertahanan, dan umpan terobosan (meter) untuk tim yang bermain langsung.
 LINE_SHIFT, THROUGH = 0.106, 0.0
 # Beda kecepatan mengejar antara pressing 0 dan 1; jarak lawan (meter) saat tim sabar sudah melepas bola lebih awal;
@@ -100,6 +105,7 @@ class Futsal:
 
         self.pos, self.vel = z(10, 2), z(10, 2)
         self.facing, self.cd, self.think, self.stamina = z(10), z(10), z(10), z(10) + 1
+        self.hold = z(10).bool()
         self.bpos, self.bvel = z(2), z(2)
         self.owner, self.touch, self.shot_team = none(), none(), none()
         self.t, self.shot_t = z(), z() - 99
@@ -144,6 +150,7 @@ class Futsal:
     def reset(self, m):
         self.t = torch.where(m, 0.0, self.t)
         self.stamina = torch.where(m[:, None], 1.0, self.stamina)
+        self.hold = torch.where(m[:, None], False, self.hold)
         self.kick_team = torch.where(m, torch.randint(0, 2, (self.n,), device=self.dev), self.kick_team)
         self.kickoff(m)
 
@@ -188,7 +195,8 @@ class Futsal:
         y = self.base[:, 1] * width + by * 0.3
         x, y = x.clamp(0.08, 0.93), y.clamp(-0.9, 0.9)
         target = torch.stack([self.dir * (-HALF_L + x * FIELD_L), self.dir * y * HALF_W], -1)
-        speed = torch.full_like(x, P_SPEED * 0.8)
+        # Menggeser posisi cukup jogging; berlari kencang hanya jika posisinya masih jauh.
+        speed = torch.where((target - self.pos).norm(dim=-1) > POSITION_FAR, P_SPEED * 0.8, P_SPEED * POSITION_JOG)
 
         # Penjagaan bek (markIntent di brain.ts): dua penyerang terdekat ke gawang dibagi ke dua bek.
         own_goal = torch.stack([-self.dir * HALF_L, torch.zeros_like(self.dir)], -1)
@@ -386,13 +394,28 @@ class Futsal:
         vmax = speed * (1 + self.attr[..., 0] * 0.12) * (TIRED + (1 - TIRED) * self.stamina) * self.handicap[:, self.team]
         to = target - self.pos
         d = to.norm(dim=-1)
-        want = norm(to) * (vmax * (d / 1.5).clamp_max(1))[..., None]
+        # Sudah sampai: berdiri menunggu sampai tujuannya bergeser cukup jauh.
+        # Kiper tidak ikut: geseran kecil mengikuti bola adalah pekerjaannya.
+        self.hold = ~self.gk & torch.where(self.hold, d < RESUME_R, d < STOP_R)
+        arrive = (2 * P_DECEL * 0.8 * (d - STOP_R * 0.5).clamp_min(0)).sqrt()
+        # Kiper harus tepat di titiknya: melambat bertahap sampai tepat sampai (seperti aturan lama).
+        keeper_v = vmax * (d / 1.5).clamp_max(1)
+        want = norm(to) * torch.where(self.gk, keeper_v, torch.where(self.hold, 0.0, torch.minimum(vmax, arrive)))[..., None]
         # Jaga jarak dengan rekan setim.
         diff = self.pos[:, :, None] - self.pos[:, None]
         gap = diff.norm(dim=-1)
         near = self.mate_mask & (gap < 1.8) & (gap > 1e-6)
         want = want + (diff / gap.clamp_min(1e-6)[..., None] * ((1.8 - gap) * 3 * near)[..., None]).sum(2)
-        self.vel = limit(self.vel + limit(want - self.vel, self.max_steer), vmax)
+        # Searah lari: percepatan/pengereman; ke samping: cengkeraman belok. Jalan pelan dan kiper bebas.
+        dv = want - self.vel
+        v0 = self.vel.norm(dim=-1, keepdim=True)
+        u = self.vel / v0.clamp_min(1e-9)
+        along = (dv * u).sum(-1, keepdim=True)
+        human = u * along.clamp(-P_DECEL * DT, P_ACCEL * DT) + limit(dv - u * along, P_TURN * DT)
+        free = limit(dv, self.max_steer)
+        keeper = limit(dv, GK_ACCEL * DT)
+        change = torch.where(self.gk[..., None], keeper, torch.where(v0 < FREE_TURN, free, human))
+        self.vel = limit(self.vel + change, vmax)
         p = self.pos + self.vel * DT
         self.pos = torch.stack(
             [p[..., 0].clamp(-HALF_L + P_RADIUS, HALF_L - P_RADIUS), p[..., 1].clamp(-HALF_W + P_RADIUS, HALF_W - P_RADIUS)], -1
