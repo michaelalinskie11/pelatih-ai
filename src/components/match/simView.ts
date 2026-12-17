@@ -470,8 +470,12 @@ export class SimView {
     if (this.ceremony !== null) return this.poseOf(i).speed;
     if (this.playing) return this.recorder.playerSpeed(i);
     if (this.state.phase === "fulltime") return 0;
-    const v = this.state.players[i].vel;
-    const speed = Math.hypot(v.x, v.y);
+    const p = this.state.players[i];
+    let speed = Math.hypot(p.vel.x, p.vel.y);
+    // Pemain yang terdorong saat berdempetan berpindah tanpa kecepatan lari. Pakai perpindahan nyatanya
+    // agar kakinya ikut melangkah, bukan meluncur (lompatan besar seperti sepak mula ulang diabaikan).
+    const moved = Math.hypot(p.pos.x - this.prev[i * 2], p.pos.y - this.prev[i * 2 + 1]) / DT;
+    if (moved < 9) speed = Math.max(speed, moved);
     return this.state.phase === "goal"
       ? speed * Math.exp(-this.goalElapsed / COAST)
       : speed;
