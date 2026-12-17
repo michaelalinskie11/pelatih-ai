@@ -1,6 +1,6 @@
 # Otak AI saya menemukan bug yang baru saja saya buat. Dua kali.
 
-*Catatan dari proyek [Pelatih AI: Liga Jajanan](../../README.md), gim futsal 3D dengan tim yang belajar sendiri lewat reinforcement learning.*
+*Catatan dari proyek [Pelatih AI: Liga Jajanan](../../README.md), gim futsal 3D dengan tim yang belajar sendiri lewat reinforcement learning. English version: [My AI found a bug I had just written](ai-found-the-keeper-bug.md).*
 
 ## Masalahnya: pemain yang bergerak seperti robot
 
