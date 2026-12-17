@@ -1,4 +1,4 @@
-import { DT, GOAL_HALF, HALF_LENGTH, HALF_WIDTH } from "@/sim/constants";
+import { DT, FIRST_TOUCH_RECOVER, GOAL_HALF, HALF_LENGTH, HALF_WIDTH } from "@/sim/constants";
 import { createMatch, type MatchOptions, step, substitute } from "@/sim/match";
 import type {
   Foot,
@@ -67,6 +67,8 @@ export class SimView {
     offset: { x: 0, y: 0 },
     release: { x: 0, y: 0 },
     releasedAt: -9,
+    lastTouch: null as string | null,
+    heavy: { player: "", at: -9 },
   };
 
   /** Jumlah langkah simulasi yang sudah dijalankan (dipakai derby online). */
@@ -498,6 +500,12 @@ export class SimView {
   private trackDribble() {
     const d = this.dribble;
     const ball = this.state.ball;
+    // Sentuhan pertama yang terlalu keras: bola memantul dari kaki dan bebas. Tampilkan gerak kakinya.
+    if (!ball.owner && ball.lastTouch && ball.lastTouch !== d.lastTouch) {
+      const p = this.state.players.find((x) => x.id === ball.lastTouch);
+      if (p && p.role !== "GK" && p.cooldown >= FIRST_TOUCH_RECOVER - 2 * DT) d.heavy = { player: p.id, at: this.clock };
+    }
+    d.lastTouch = ball.lastTouch;
     if (ball.owner !== d.owner) {
       if (d.owner && !ball.owner) {
         d.release = { ...d.offset };
@@ -568,6 +576,8 @@ export class SimView {
       : { since: Infinity, foot: "kanan" as Foot, power: 0 };
     // Sentuhan saat menggiring memakai gerak tendangan kecil (tenaga rendah).
     const d = this.dribble;
+    const heavy = this.clock - d.heavy.at;
+    if (d.heavy.player === p.id && heavy < kick.since) return { since: heavy, foot: p.foot, power: DRIBBLE_TOUCH };
     const touch = this.clock - d.touchAt;
     if (
       d.owner === p.id &&

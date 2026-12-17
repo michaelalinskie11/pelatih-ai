@@ -65,16 +65,16 @@ The four outfield players share one small neural network (2 layers of 128). Each
 
 | Training time | Wins vs scripted team | Average score (2 minute match) |
 |---|---|---|
-| untrained | 0% | 0 - 4.4 |
-| 4.5 minutes | 37% | 1.0 - 0.9 |
-| 5.5 minutes | 71% | 2.0 - 0.6 |
-| 7 minutes | 94% | 4.1 - 0.4 |
-| 15 minutes | 100% | 7.6 - 0.2 |
-| 45 minutes | 100% | 13.3 - 0.2 |
+| untrained | 0% | 0 - 4.5 |
+| 6 minutes | 45% | 1.0 - 0.5 |
+| 7 minutes | 75% | 2.1 - 0.6 |
+| 10 minutes | 96% | 4.3 - 0.3 |
+| 20 minutes | 100% | 7.6 - 0.2 |
+| 45 minutes | 100% | 9.7 - 0.1 |
 
-Each number comes from 1,000 matches against the full-speed scripted team with random tactics. These brains were retrained from scratch after player movement was made more human (see below); the 45 minute brain makes 20 passes per match, more than the previous version.
+Each number comes from 1,000 matches against the full-speed scripted team with random tactics. These brains were retrained from scratch after player movement was made more human and fast balls could be miscontrolled (see below). They learn a little more slowly, and the 45 minute brain makes about 8 passes per match, because hard passes now carry a risk.
 
-Tactics still matter. Against the 5.5 minute brain, a team on all-medium settings wins only 6% of the time. With a high line, high pressing, and direct attacks, that rises to 19%.
+Tactics still matter. Against the 7 minute brain, a team on all-medium settings wins only 6% of the time. With a high line and high pressing, that rises to 15%.
 
 Training ran on a laptop RTX 5050: 1.1 billion decisions in 45 minutes.
 
@@ -88,7 +88,7 @@ Training ran on a laptop RTX 5050: 1.1 billion decisions in 45 minutes.
 
 **4. An AI that memorized one opponent.** An earlier brain won 20-0 because it had memorized the scripted team's kickoff pattern. Now 35% of its training is against older versions of itself (self-play). The score dropped to 12-0, it started passing, and every generation beats the one before.
 
-**5. One tactic that beat everything.** A high line with high pressing used to win every time, so there was no reason to think. 17 tactics were played against each other on the GPU, and rules such as stamina and shot speed were re-tuned until every tactic had a counter. The best tactic now loses to its counter by 0.33 goals on average. Across 12 simulated league seasons, the title went to five different teams. Before, one team won it 10 times. (These numbers were measured again after player movement was made more human.)
+**5. One tactic that beat everything.** A high line with high pressing used to win every time, so there was no reason to think. 17 tactics were played against each other on the GPU, and rules such as stamina and shot speed were re-tuned until every tactic had a counter. The best tactic still loses to its counter (by 0.13 goals on average). Across 12 simulated league seasons, the title went to five different teams (Rendang Madrid most often, 6 times). Before, one team won it 10 times. (These numbers were measured again after player movement was made more human.)
 
 **6. An AI that found a bug I had just written.** To stop players from zig-zagging, a new rule makes a player who is close to his spot stand still and wait. That rule accidentally applied to keepers too, so keepers stopped shifting with the ball. The match statistics barely changed, but the retrained RL brain found it within minutes: 96% of its goals were shot into the same corner from 7 meters, with the opposing keeper always dead center. After keepers were exempted, the retrained brain still shot into the same corner. Dissecting its goals revealed a second bug: the new braking formula makes every player stop 0.4 m short of his target, and a keeper's shift when an opponent shoots from a moderate angle is also only about 0.4 m. Once keepers went back to a precise approach, goals per team per match fell from 1.88 to 1.13 (originally 1.28), and direct play, which had become too strong (+0.75), was balanced again (+0.23, originally +0.22). `scripts/test-motion.ts` now checks how far the keeper is from his ideal spot; the test was confirmed to fail on both buggy versions. Full story: [My AI found a bug I had just written. Twice.](docs/tulisan/ai-found-the-keeper-bug.md)
 
@@ -103,7 +103,7 @@ The first version of the match engine was kept simple so RL could train quickly:
 
 - **Human-like limits**: 7 m/s² to speed up, 10 m/s² to brake, and 8 m/s² of grip when turning. Reversing direction now means braking first, and turns at speed become curves. Keepers stay agile because they move with side steps and dives.
 - **Standing and waiting**: an outfield player who has reached his spot stands still and only moves again once the spot has shifted more than 1.6 m. Keepers do not, and they also approach their spot precisely; see problem 6 above.
-- **Jogging to adjust position**, sprinting only when the spot is far away.
+- **First touch**: every free ball under 14 m/s used to stick to the receiver's foot. Now a ball arriving faster than 8 m/s can bounce too far and be loose for a moment, more often the faster it comes and less often for good passers. A quarter of receptions arrive that fast, and there are about 4 heavy touches per match, so hard passes carry a real risk.
 
 | 8 matches, per outfield player | Before | After |
 |---|---|---|

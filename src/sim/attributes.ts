@@ -19,6 +19,8 @@ export const shotPowerFactor = (a: Attributes) => 1 + centered(a.shooting) * 0.1
 
 /** Pengali kesalahan arah umpan. */
 export const passErrorFactor = (a: Attributes) => 1 - centered(a.passing) * 0.5;
+/** Pemain dengan umpan bagus juga lebih jarang gagal menerima bola kencang. */
+export const firstTouchFactor = (a: Attributes) => 1 - centered(a.passing) * 0.35;
 
 /** Tambahan jangkauan kiper (meter). */
 export const keeperReachBonus = (a: Attributes) => centered(a.keeping) * 0.2;

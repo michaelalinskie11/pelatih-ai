@@ -26,6 +26,8 @@ POSITION_FAR, POSITION_JOG = 6.0, 0.55
 DRIBBLE_SPEED, GK_SPEED = 4.8, 5.0
 B_RADIUS, FRICTION, BOUNCE = 0.22, 0.9, 0.65
 CONTROL_R, MAX_CONTROL = 0.75, 14.0
+# Sentuhan pertama (sama dengan src/sim/constants.ts): bola kencang bisa terpantul dan sesaat bebas.
+TOUCH_EASY, TOUCH_MISS, TOUCH_RECOVER = 8.0, 0.5, 0.35
 PASS_MIN, PASS_MAX, SHOT_SPEED = 9.0, 17.0, 25.0
 GK_REACH, GK_CATCH = 0.2, 0.45
 KICK_CD, STEAL_RATE = 0.35, 2.4
@@ -468,6 +470,16 @@ class Futsal:
         can = can & ~miss & ~blocked[:, None]
         take = can.any(-1)
         best = torch.where(can, d, 1e9).argmin(-1)
+        # Sentuhan pertama pemain lapangan: makin kencang bola, makin besar peluang terpantul terlalu jauh.
+        spd = self.bvel.norm(dim=-1)
+        skill = 1 - self.attr[self.i, best, 2] * 0.35
+        chance = ((spd - TOUCH_EASY) / (MAX_CONTROL - TOUCH_EASY)).clamp(0, 1) * TOUCH_MISS * skill
+        loose = take & ~self.gk[best] & (self.rand() < chance)
+        bounce = self.bvel * 0.3 + (torch.stack([self.rand(), self.rand()], -1) - 0.5) * 3
+        self.bvel = torch.where(loose[:, None], bounce, self.bvel)
+        self.cd[self.i, best] = torch.where(loose, TOUCH_RECOVER, self.cd[self.i, best])
+        self.touch = torch.where(loose, best, self.touch)
+        take = take & ~loose
         saved = take & self.gk[best] & (self.t - self.shot_t <= 1.5) & (self.shot_team != self.team[best])
         self.stats["saves"][self.i, self.team[best]] += saved.float()
         self.think[self.i, best] = torch.where(take, 0.2 + self.rand() * 0.2, self.think[self.i, best])

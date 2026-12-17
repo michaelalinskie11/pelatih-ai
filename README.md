@@ -67,16 +67,16 @@ Empat pemain lapangan berbagi satu jaringan saraf kecil (2 lapis x 128). Setiap 
 
 | Lama latihan | Menang lawan tim biasa | Rata-rata skor (laga 2 menit) |
 |---|---|---|
-| belum berlatih | 0% | 0 - 4,4 |
-| 4,5 menit | 37% | 1,0 - 0,9 |
-| 5,5 menit | 71% | 2,0 - 0,6 |
-| 7 menit | 94% | 4,1 - 0,4 |
-| 15 menit | 100% | 7,6 - 0,2 |
-| 45 menit | 100% | 13,3 - 0,2 |
+| belum berlatih | 0% | 0 - 4,5 |
+| 6 menit | 45% | 1,0 - 0,5 |
+| 7 menit | 75% | 2,1 - 0,6 |
+| 10 menit | 96% | 4,3 - 0,3 |
+| 20 menit | 100% | 7,6 - 0,2 |
+| 45 menit | 100% | 9,7 - 0,1 |
 
-Tiap angka berasal dari 1000 laga melawan tim biasa berkecepatan penuh dengan taktik acak. Otak-otak ini dilatih ulang dari nol setelah gerak pemain dibuat lebih manusiawi (lihat di bawah); otak 45 menitnya mengoper 20 kali per laga, lebih sering daripada versi sebelumnya.
+Tiap angka berasal dari 1000 laga melawan tim biasa berkecepatan penuh dengan taktik acak. Otak-otak ini dilatih ulang dari nol setelah gerak pemain dibuat lebih manusiawi dan bola kencang bisa gagal dikontrol (lihat di bawah). Belajarnya sedikit lebih lambat, dan otak 45 menitnya mengoper sekitar 8 kali per laga, karena umpan keras kini berisiko.
 
-Taktikmu tetap menentukan. Melawan otak 5,5 menit, tim yang bermain serba sedang hanya menang 6%. Dengan garis tinggi, pressing tinggi, dan serangan langsung, kemenangannya naik menjadi 19%.
+Taktikmu tetap menentukan. Melawan otak 7 menit, tim yang bermain serba sedang hanya menang 6%. Dengan garis tinggi dan pressing tinggi, kemenangannya naik menjadi 15%.
 
 ### Enam masalah yang paling mengajarkan sesuatu
 
@@ -88,7 +88,7 @@ Taktikmu tetap menentukan. Melawan otak 5,5 menit, tim yang bermain serba sedang
 
 **4. AI yang hafal satu lawan.** Otak versi sebelumnya menang 20-0 karena hafal pola sepak mula tim biasa. Sekarang 35% latihannya melawan versi lamanya sendiri (self-play). Skornya turun menjadi 12-0, ia mulai mengoper, dan setiap generasi mengalahkan generasi sebelumnya.
 
-**5. Satu taktik yang mengalahkan semuanya.** Garis dan pressing tinggi dulu selalu menang, jadi tidak ada gunanya berpikir. Sebanyak 17 taktik diadu satu sama lain di GPU, lalu aturan seperti stamina dan kecepatan tembakan dicari ulang sampai setiap taktik punya penangkal. Taktik terbaik kini kalah rata-rata 0,33 gol dari penangkalnya. Dalam 12 musim liga simulasi, juaranya tersebar ke lima tim, padahal sebelumnya satu tim juara 10 kali. (Angka ini diukur ulang setelah gerak pemain dibuat lebih manusiawi.)
+**5. Satu taktik yang mengalahkan semuanya.** Garis dan pressing tinggi dulu selalu menang, jadi tidak ada gunanya berpikir. Sebanyak 17 taktik diadu satu sama lain di GPU, lalu aturan seperti stamina dan kecepatan tembakan dicari ulang sampai setiap taktik punya penangkal. Taktik terbaik kini masih kalah dari penangkalnya (rata-rata 0,13 gol). Dalam 12 musim liga simulasi, juaranya tersebar ke lima tim (Rendang Madrid paling sering, 6 kali), padahal sebelumnya satu tim juara 10 kali. (Angka ini diukur ulang setelah gerak pemain dibuat lebih manusiawi.)
 
 **6. AI yang menemukan bug yang baru saja dibuat.** Supaya pemain tidak bergoyang, aturan baru membuat pemain yang sudah dekat posisinya berdiri menunggu. Aturan itu tidak sengaja ikut berlaku pada kiper, sehingga kiper tidak lagi bergeser mengikuti bola. Statistiknya hanya sedikit berubah, tetapi otak RL yang dilatih ulang menemukannya dalam hitungan menit: 96% golnya ditembak ke pojok yang sama dari 7 meter, dan posisi kiper lawan selalu tepat di tengah gawang. Setelah kiper dikecualikan, otak yang dilatih ulang masih menembak ke pojok yang sama. Pembedahan golnya menunjukkan sisa bug kedua: rumus pengereman baru membuat setiap pemain berhenti 0,4 meter sebelum tujuannya, padahal geseran posisi kiper saat lawan menembak dari sudut sedang juga hanya sekitar 0,4 meter. Setelah kiper kembali memakai cara mendekat yang presisi, gol per tim per laga kembali dari 1,88 ke 1,13 (aslinya 1,28), dan serangan langsung yang tadinya terlalu kuat (+0,75) kembali seimbang (+0,23, aslinya +0,22). `scripts/test-motion.ts` kini memeriksa jarak kiper dari posisi idealnya; tes itu terbukti gagal pada kedua versi berbug. Cerita lengkapnya: [Otak AI saya menemukan bug yang baru saja saya buat. Dua kali.](docs/tulisan/ai-menemukan-bug-kiper.md)
 
@@ -104,6 +104,7 @@ Versi awal mesin laga dibuat sederhana supaya bisa melatih RL dengan cepat: satu
 - **Batas seperti manusia**: mempercepat 7 m/s², mengerem 10 m/s², dan cengkeraman saat berbelok 8 m/s². Berbalik arah kini harus mengerem dulu, dan belokan pada kecepatan tinggi melengkung. Kiper tetap lincah karena bergerak dengan langkah geser dan lompatan.
 - **Berdiri menunggu**: pemain lapangan yang sudah sampai di posisinya diam, dan baru bergerak lagi jika posisinya bergeser lebih dari 1,6 m. Kiper tidak, dan kiper juga mendekati titiknya dengan presisi; lihat masalah ke-6 di atas.
 - **Jogging saat menggeser posisi**, berlari kencang hanya jika posisinya masih jauh.
+- **Sentuhan pertama**: dulu setiap bola bebas di bawah 14 m/s langsung menempel di kaki. Kini bola yang datang di atas 8 m/s bisa terpantul terlalu jauh dan sesaat jadi bola bebas, makin sering makin kencang bolanya, dan lebih jarang bagi pemain dengan umpan bagus. Seperempat penerimaan bola datang secepat itu, dan rata-rata terjadi sekitar 4 sentuhan terlalu keras per laga, jadi umpan keras punya risiko.
 
 | 8 laga, per pemain lapangan | Sebelum | Sesudah |
 |---|---|---|

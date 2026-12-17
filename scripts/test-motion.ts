@@ -17,7 +17,7 @@ const check = (ok: boolean, label: string) => {
 };
 const angle = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
-let samples = 0, still = 0, sprint = 0, reversals = 0, jitter = 0;
+let samples = 0, still = 0, sprint = 0, reversals = 0, jitter = 0, heavyTouches = 0;
 const keeperShift: number[] = [];
 for (let g = 0; g < 4; g++) {
   const s = createMatch(2000 + g * 31, { duration: 120 });
@@ -25,7 +25,14 @@ for (let g = 0; g < 4; g++) {
   const keeperY: number[] = [];
   for (let k = 0; k < 120 * 72 && s.phase !== "fulltime"; k++) {
     const before = new Map(s.players.map((p) => [p.id, { ...p.vel }]));
+    const cooldown = new Map(s.players.map((p) => [p.id, p.cooldown]));
+    const [wasFree, touch] = [!s.ball.owner, s.ball.lastTouch];
     step(s);
+    // Sentuhan pertama terlalu keras: bola tetap bebas, disentuh pemain lapangan baru yang lalu harus menunggu.
+    if (wasFree && !s.ball.owner && s.ball.lastTouch !== touch) {
+      const p = s.players.find((x) => x.id === s.ball.lastTouch);
+      if (p && p.role !== "GK" && p.cooldown > cooldown.get(p.id)! + 0.2) heavyTouches++;
+    }
     if (s.phase !== "play") continue;
     const gk = s.players.find((p) => p.team === "home" && p.role === "GK")!;
     // Lawan membawa bola dalam jarak tembak (di luar jarak kiper keluar menyambar): kiper seharusnya
@@ -74,6 +81,7 @@ check(perMinute(reversals) < 2, "pemain mengerem sebelum berbalik arah (dulu 10 
 check(perMinute(jitter) < 4, "pemain tidak bergoyang zig-zag (sempat 15 kali per menit)");
 check(pct(still) > 5, "pemain kadang berdiri menunggu, tidak terus bergerak");
 check(pct(sprint) < 20, "pemain tidak terus sprint (dulu 28% waktu)");
+check(heavyTouches / 4 > 1 && heavyTouches / 4 < 10, `bola kencang kadang gagal dikontrol sempurna (${(heavyTouches / 4).toFixed(1)} sentuhan terlalu keras per laga)`);
 check(keeperShift.reduce((a, b) => a + b, 0) / keeperShift.length < KEEPER_ERROR, "kiper menjaga posisi idealnya saat lawan dalam jarak tembak (bug kiper diam: 96% gol RL ke satu pojok)");
 
 if (failed) {

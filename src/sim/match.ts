@@ -19,6 +19,9 @@ import {
   KICK_COOLDOWN,
   MATCH_DURATION,
   MAX_CONTROL_SPEED,
+  FIRST_TOUCH_EASY,
+  FIRST_TOUCH_MISS,
+  FIRST_TOUCH_RECOVER,
   PLAYER_ACCEL,
   PLAYER_DECEL,
   PLAYER_TURN,
@@ -36,7 +39,7 @@ import {
   WALL_BOUNCE,
   WRONGFOOT_TIME,
 } from "./constants";
-import { keeperCatchBonus, keeperReachBonus, paceFactor, staminaDrainFactor } from "./attributes";
+import { firstTouchFactor, keeperCatchBonus, keeperReachBonus, paceFactor, staminaDrainFactor } from "./attributes";
 import { attackDir, dribbleIntent, offBallIntent, onBallDecision, toWorld, type KickIntent } from "./brain";
 import { decide, FRAME_SKIP, type NeuralBrain, neuralKick, neuralMove } from "./neural";
 import { random } from "./rng";
@@ -352,6 +355,17 @@ function updateBallControl(s: MatchState) {
   if (best.role === "GK" && shot && shot.team !== best.team) {
     s.stats[best.team].saves++;
     log(s, "save", best.team, best.id, shot.player);
+  }
+  // Sentuhan pertama pemain lapangan: bola kencang bisa terpantul terlalu jauh dan sesaat jadi bola bebas.
+  if (best.role !== "GK" && speed > FIRST_TOUCH_EASY) {
+    const chance = Math.min(1, (speed - FIRST_TOUCH_EASY) / (MAX_CONTROL_SPEED - FIRST_TOUCH_EASY)) * FIRST_TOUCH_MISS * firstTouchFactor(best.attrs);
+    if (random(s) < chance) {
+      ball.vel = { x: ball.vel.x * 0.3 + (random(s) - 0.5) * 3, y: ball.vel.y * 0.3 + (random(s) - 0.5) * 3 };
+      ball.lastTouch = best.id;
+      ball.height = 0;
+      best.cooldown = FIRST_TOUCH_RECOVER;
+      return;
+    }
   }
   ball.owner = best.id;
   ball.lastTouch = best.id;

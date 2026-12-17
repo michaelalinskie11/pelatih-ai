@@ -51,6 +51,14 @@ export const WALL_BOUNCE = 0.65;
 export const CONTROL_RADIUS = 0.75;
 /** Bola yang melaju lebih cepat dari ini sulit dikontrol (kecuali kiper). */
 export const MAX_CONTROL_SPEED = 14;
+/**
+ * Sentuhan pertama: bola di bawah kecepatan ini selalu terkontrol. Di atasnya, peluang sentuhan terlalu
+ * keras naik sampai FIRST_TOUCH_MISS pada MAX_CONTROL_SPEED; bola lalu memantul dan sesaat bebas.
+ */
+export const FIRST_TOUCH_EASY = 8;
+export const FIRST_TOUCH_MISS = 0.5;
+/** Detik pemain belum bisa menguasai bola lagi setelah sentuhannya terlalu keras. */
+export const FIRST_TOUCH_RECOVER = 0.35;
 
 export const PASS_SPEED_MIN = 9;
 export const PASS_SPEED_MAX = 17;
