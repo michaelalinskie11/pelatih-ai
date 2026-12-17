@@ -552,9 +552,12 @@ export class SimView {
     if (this.playing) return this.recorder.ballHeight();
     // Bola yang ditepis terpental ke atas sebentar.
     const pop = (this.clock - this.poppedAt) / 0.7;
+    // Sentuhan pertama yang terlalu keras: bola melompat rendah dari kaki (sekitar 30 cm).
+    const bump = (this.clock - this.dribble.heavy.at) / 0.45;
     return Math.max(
       this.state.ball.height,
       pop >= 0 && pop < 1 ? Math.sin(pop * Math.PI) * 0.85 : 0,
+      bump >= 0 && bump < 1 ? Math.sin(bump * Math.PI) * 0.45 : 0,
     );
   }
   ballVel(): Vec {
